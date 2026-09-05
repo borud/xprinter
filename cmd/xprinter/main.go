@@ -1,15 +1,29 @@
-// Command xprinter drives Xprinter label printers over TSPL.
-//
-// This is a placeholder entry point; the kong-based CLI arrives with step 11 of
-// plan/plan.md.
+// Command xprinter drives Xprinter thermal label printers over TSPL.
 package main
 
 import (
 	"fmt"
+	"os"
 
-	"github.com/borud/xprinter/pkg/appinfo"
+	"github.com/alecthomas/kong"
+	"github.com/borud/xprinter/pkg/cli/xprinter"
 )
 
+// opt are the parsed command line options.
+var opt xprinter.Options
+
 func main() {
-	fmt.Println(appinfo.String())
+	ktx := kong.Parse(&opt,
+		kong.Description("drive Xprinter thermal label printers over TSPL"),
+		kong.UsageOnError(),
+		kong.ConfigureHelp(kong.HelpOptions{
+			Compact:             true,
+			NoExpandSubcommands: true,
+		}),
+	)
+
+	if err := ktx.Run(&opt); err != nil {
+		fmt.Printf("\nError: %v\n\n", err)
+		os.Exit(1)
+	}
 }
