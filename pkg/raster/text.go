@@ -232,7 +232,7 @@ func layoutAt(text string, area image.Rectangle, st TextStyle, pt float64) (*lay
 	l.height = (len(lines)-1)*l.lineHeight + m.Ascent.Ceil() + m.Descent.Ceil()
 
 	if l.height > area.Dy() || widest(face, lines) > area.Dx() {
-		face.Close()
+		_ = face.Close()
 		return nil, nil
 	}
 

@@ -129,7 +129,7 @@ func discoverUSB(_ context.Context) ([]DeviceInfo, error) {
 			Product: product,
 			Serial:  serial,
 		})
-		dev.Close()
+		_ = dev.Close()
 	}
 
 	return found, nil
@@ -145,20 +145,20 @@ func openUSB(_ context.Context, u *url.URL, log *slog.Logger) (Transport, error)
 
 	dev, err := selectDevice(usb, sel)
 	if err != nil {
-		usb.Close()
+		_ = usb.Close()
 		return nil, err
 	}
 
 	intf, release, err := dev.DefaultInterface()
 	if err != nil {
-		dev.Close()
-		usb.Close()
+		_ = dev.Close()
+		_ = usb.Close()
 		return nil, fmt.Errorf("claim interface: %w", err)
 	}
 
 	t := &usbTransport{usb: usb, dev: dev, release: release, log: log}
 	if err := t.bindEndpoints(intf); err != nil {
-		t.Close()
+		_ = t.Close()
 		return nil, err
 	}
 
@@ -186,7 +186,7 @@ func selectDevice(usb *gousb.Context, sel usbSelector) (*gousb.Device, error) {
 			match = dev
 			continue
 		}
-		dev.Close()
+		_ = dev.Close()
 	}
 
 	if match == nil {
@@ -266,7 +266,7 @@ func (t *usbTransport) Close() error {
 		t.release()
 	}
 	if t.dev != nil {
-		t.dev.Close()
+		_ = t.dev.Close()
 	}
 	if t.usb != nil {
 		return t.usb.Close()

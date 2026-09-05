@@ -83,6 +83,21 @@ func (b *Bitmap) At(x, y int) bool {
 	return b.Pix[y*b.Stride+x/8]&(0x80>>(x%8)) == 0
 }
 
+// Draw composites src into b with src's top-left corner at at.
+//
+// Only black dots are written, so src's white areas leave b unchanged. That
+// matches how text is rendered and makes overlapping objects behave like ink
+// on paper. Dots falling outside b are clipped.
+func (b *Bitmap) Draw(at image.Point, src *Bitmap) {
+	for y := range src.Height {
+		for x := range src.Width {
+			if src.At(x, y) {
+				b.Set(at.X+x, at.Y+y, true)
+			}
+		}
+	}
+}
+
 // FromImage converts img to 1-bit by thresholding its luminance: pixels darker
 // than threshold become black dots.
 func FromImage(img image.Image, threshold uint8) *Bitmap {

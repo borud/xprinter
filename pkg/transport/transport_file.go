@@ -24,6 +24,8 @@ func openFile(_ context.Context, u *url.URL, log *slog.Logger) (Transport, error
 		path = u.Opaque
 	}
 
+	// #nosec G304 G703 -- the path is the target the user asked for. This is a
+	// CLI library with no privilege boundary between caller and filesystem.
 	f, err := os.Create(path)
 	if err != nil {
 		return nil, fmt.Errorf("create %q: %w", path, err)

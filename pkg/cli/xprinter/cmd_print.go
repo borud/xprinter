@@ -63,6 +63,8 @@ func (c *printCmd) Run(opt *Options) error {
 	job := c.job(b)
 
 	if c.Output != "" {
+		// #nosec G306 -- a TSPL job is not secret and is meant to be inspected
+		// and piped around.
 		if err := os.WriteFile(c.Output, job.Bytes(), 0o644); err != nil {
 			return fmt.Errorf("write job to %q: %w", c.Output, err)
 		}
@@ -115,6 +117,7 @@ func (c *printCmd) media() model.Media {
 // font resolves the typeface from the flags.
 func (c *printCmd) font() (*sfnt.Font, error) {
 	if c.Font != "" {
+		// #nosec G304 -- the font path comes from the user running the command.
 		data, err := os.ReadFile(c.Font)
 		if err != nil {
 			return nil, fmt.Errorf("read font %q: %w", c.Font, err)
@@ -236,6 +239,7 @@ func (c *printCmd) send(ctx context.Context, opt *Options, job *tspl.Job) error 
 }
 
 func writePreview(path string, b *raster.Bitmap) error {
+	// #nosec G304 -- the preview path comes from the user running the command.
 	f, err := os.Create(path)
 	if err != nil {
 		return fmt.Errorf("create preview %q: %w", path, err)

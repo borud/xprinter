@@ -149,3 +149,43 @@ func TestToImageRoundTrip(t *testing.T) {
 		t.Errorf("round trip changed the bitmap:\n got % #02x\nwant % #02x", got.Pix, b.Pix)
 	}
 }
+
+func TestDrawComposites(t *testing.T) {
+	dst := raster.New(32, 32)
+	dst.Set(0, 0, true)
+
+	src := raster.New(8, 8)
+	src.Set(0, 0, true)
+	src.Set(7, 7, true)
+
+	dst.Draw(image.Pt(10, 10), src)
+
+	if !dst.At(0, 0) {
+		t.Error("Draw cleared a dot outside the source rectangle")
+	}
+	if !dst.At(10, 10) || !dst.At(17, 17) {
+		t.Error("source dots were not composited")
+	}
+	if dst.At(11, 10) {
+		t.Error("a white source dot turned black in the destination")
+	}
+}
+
+func TestDrawClips(t *testing.T) {
+	dst := raster.New(8, 8)
+
+	src := raster.New(8, 8)
+	for y := range src.Height {
+		for x := range src.Width {
+			src.Set(x, y, true)
+		}
+	}
+
+	// Must not panic, and must land only the overlapping quarter.
+	dst.Draw(image.Pt(4, 4), src)
+	dst.Draw(image.Pt(-4, -4), src)
+
+	if !dst.At(4, 4) || !dst.At(0, 0) {
+		t.Error("overlapping region was not drawn")
+	}
+}

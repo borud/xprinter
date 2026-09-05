@@ -8,6 +8,7 @@
 package xprinter_test
 
 import (
+	"image"
 	"os"
 	"testing"
 
@@ -131,5 +132,65 @@ func TestHardwarePrintLabel(t *testing.T) {
 	}
 	if !s.OK() {
 		t.Errorf("printer reports a fault after printing: %s", s)
+	}
+}
+
+// TestHardwarePrintCodes prints a QR code and a Code 128 barcode so they can be
+// scanned with a phone. This is the only way to verify the barcode rasterizer
+// end to end: there is no pure-Go QR decoder available to check it in software.
+//
+//	XPRINTER_CONSUME_MEDIA=1 go test -tags hardware -run TestHardwarePrintCodes ./pkg/xprinter/
+func TestHardwarePrintCodes(t *testing.T) {
+	if os.Getenv("XPRINTER_CONSUME_MEDIA") != "1" {
+		t.Skip("set XPRINTER_CONSUME_MEDIA=1 to run; this test prints a real label")
+	}
+
+	p := openHardware(t)
+
+	stock := model.Media{WidthMM: 50, HeightMM: 40, GapMM: 2, Type: model.MediaGap}
+	width, height := p.Profile().LabelDots(stock)
+	label := raster.New(width, height)
+
+	qr, err := raster.QR(raster.QROptions{
+		Content:    "https://github.com/borud/xprinter",
+		Level:      raster.QRMedium,
+		ModuleSize: 4,
+		QuietZone:  4,
+	})
+	if err != nil {
+		t.Fatalf("QR: %v", err)
+	}
+	t.Logf("qr is %dx%d dots", qr.Width, qr.Height)
+
+	code, err := raster.Barcode(raster.BarcodeOptions{
+		Symbology:   raster.Code128,
+		Content:     "XP-420B",
+		ModuleWidth: 2,
+		Height:      70,
+		QuietZone:   10,
+	})
+	if err != nil {
+		t.Fatalf("Barcode: %v", err)
+	}
+	t.Logf("code128 is %dx%d dots", code.Width, code.Height)
+
+	if qr.Height+code.Height > height {
+		t.Fatalf("codes are %d dots tall, label is only %d", qr.Height+code.Height, height)
+	}
+
+	label.Draw(image.Pt((width-qr.Width)/2, 8), qr)
+	label.Draw(image.Pt((width-code.Width)/2, height-code.Height-8), code)
+
+	j := tspl.NewJob(tspl.PageSetup{
+		Media:   stock,
+		Profile: p.Profile(),
+		Density: 8,
+		Speed:   3,
+	})
+	j.Bitmap(0, 0, label, tspl.ModeOverwrite)
+	j.Print(1, 1)
+
+	if err := p.Send(t.Context(), j); err != nil {
+		t.Fatalf("Send: %v", err)
 	}
 }
