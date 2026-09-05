@@ -18,6 +18,7 @@ type Options struct {
 	LogFormat string `kong:"help='log output format',default='text',enum='text,json'"`
 
 	Devices devicesCmd `kong:"cmd,aliases='ls',help='list attached printers'"`
+	Print   printCmd   `kong:"cmd,help='print a text label'"`
 	Status  statusCmd  `kong:"cmd,help='query printer status'"`
 	Version versionCmd `kong:"cmd,help='show build version'"`
 }

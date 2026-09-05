@@ -3,13 +3,12 @@ package xprinter
 import "fmt"
 
 // The printer answers <ESC>!S with <STX><4 status bytes><ETX><CR><LF>. Every
-// status byte has bit 6 set, so the normal value of each is '@' (0x40).
+// status byte has bit 6 set, so the "nothing to report" value of each is
+// '@' (0x40) — see the StateNormal, WarningNone, FaultNone and MediaFaultNone
+// constants below.
 const (
 	stx = 0x02
 	etx = 0x03
-
-	// statusNormal is the "nothing to report" value shared by all four bytes.
-	statusNormal = '@'
 
 	// statusFrameLen is the length of the framed reply, STX through LF.
 	statusFrameLen = 8
