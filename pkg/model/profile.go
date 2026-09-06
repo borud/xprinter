@@ -8,24 +8,34 @@ package model
 // 50 x 40 mm label as exactly 400 x 320 dots confirms it. Deriving dots from a
 // rounded DPI figure instead would put 50 mm at 399 dots and drift.
 type Profile struct {
-	Name          string
-	DotsPerMM     int
+	Name string
+
+	// DotsPerMM is the head's resolution.
+	DotsPerMM int
+
+	// HeadWidthDots is how much of the media the head can actually mark. It
+	// can be narrower than the widest media the transport accepts.
 	HeadWidthDots int
-	MaxLengthMM   float64
+
+	// MaxMediaWidthMM is the widest stock the printer will feed.
+	MaxMediaWidthMM float64
+
+	// MaxLengthMM is the longest single label.
+	MaxLengthMM float64
 }
 
 // XP420B is the profile for the Xprinter XP-420B.
 //
-// HeadWidthDots is not verified. The vendor claims a 108 mm print width (864
-// dots) but 4-inch heads are commonly 832 dots (104 mm), and it cannot be
-// measured on narrow stock because the firmware clips geometry at SIZE rather
-// than at the head width. See plan/findings.md O1; this is the only place to
-// correct it.
+// The head covers 108 mm (4.25 in), which at 8 dots/mm is 864 dots. Media may
+// be up to 116 mm wide, so the head is narrower than the widest supported
+// stock — use PrintableWidthDots rather than the label width when deciding how
+// much room there is to draw in.
 var XP420B = Profile{
-	Name:          "XP-420B",
-	DotsPerMM:     8,
-	HeadWidthDots: 832,
-	MaxLengthMM:   1778,
+	Name:            "XP-420B",
+	DotsPerMM:       8,
+	HeadWidthDots:   864,
+	MaxMediaWidthMM: 116,
+	MaxLengthMM:     1778,
 }
 
 // Dots converts millimetres to printer dots, truncating toward zero as the
@@ -39,7 +49,18 @@ func (p Profile) DPI() int {
 	return p.DotsPerMM * 254 / 10
 }
 
-// LabelDots returns the printable extent of m in dots.
+// LabelDots returns the full extent of m in dots, ignoring how much of it the
+// head can reach. Use PrintableWidthDots to bound anything you intend to draw.
 func (p Profile) LabelDots(m Media) (width, height int) {
 	return p.Dots(m.WidthMM), p.Dots(m.HeightMM)
+}
+
+// PrintableWidthDots returns how wide the printer can actually mark on m: the
+// label width, capped at the head width.
+//
+// These differ on wide stock. The XP-420B feeds media up to 116 mm but its
+// head covers only 108 mm, and the firmware clips silently rather than
+// complaining, so content laid out past this point simply disappears.
+func (p Profile) PrintableWidthDots(m Media) int {
+	return min(p.Dots(m.WidthMM), p.HeadWidthDots)
 }

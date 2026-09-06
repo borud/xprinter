@@ -141,12 +141,17 @@ This split is deliberate. The Raspberry Pi is the deployment target, and the
 Linux backend is pure Go, so a Pi build is a plain
 `CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build` and deployment is one binary.
 
-## Two things that will bite you
+## Three things that will bite you
 
 **A 0 bit is a black dot.** TSPL's `BITMAP` is inverted relative to the rest of
 Go's imaging world, so a zero-filled buffer prints solid black. `raster.New`
 fills with `0xFF`, and the convention is confined to `pkg/raster` — build dots
 through `Bitmap.Set` and never hand-pack `Pix`.
+
+**The head is narrower than the media.** The XP-420B feeds stock up to 116 mm
+but its head only marks 108 mm (864 dots), and the firmware clips silently
+rather than complaining. Bound layout with `Profile.PrintableWidthDots`, not
+with the label width.
 
 **Never send `~!D`.** It looks like the other `~!` status queries but it is not
 one: it switches the printer into DUMP mode, where it stops interpreting

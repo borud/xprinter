@@ -169,9 +169,18 @@ func (c *printCmd) render(profile model.Profile, text string) (*raster.Bitmap, e
 		return nil, err
 	}
 
-	width, height := profile.LabelDots(c.media())
+	stock := c.media()
+
+	// The head can be narrower than the media. Laying out to the full label
+	// width would silently lose whatever falls past the head's last dot.
+	labelWidth, height := profile.LabelDots(stock)
+	width := profile.PrintableWidthDots(stock)
 	if width <= 0 || height <= 0 {
 		return nil, fmt.Errorf("label size %g x %g mm is empty", c.Width, c.Height)
+	}
+	if width < labelWidth {
+		fmt.Fprintf(os.Stderr, "note: %g mm media is wider than the %d mm print head; using the leftmost %d dots\n",
+			c.Width, profile.HeadWidthDots/profile.DotsPerMM, width)
 	}
 
 	margin := profile.Dots(c.Margin)
