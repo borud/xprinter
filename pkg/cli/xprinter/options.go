@@ -17,10 +17,12 @@ type Options struct {
 	LogLevel  string `kong:"help='log level',default='warn',enum='debug,info,warn,error'"`
 	LogFormat string `kong:"help='log output format',default='text',enum='text,json'"`
 
-	Devices devicesCmd `kong:"cmd,aliases='ls',help='list attached printers'"`
-	Print   printCmd   `kong:"cmd,help='print a text label'"`
-	Status  statusCmd  `kong:"cmd,help='query printer status'"`
-	Version versionCmd `kong:"cmd,help='show build version'"`
+	Devices   devicesCmd   `kong:"cmd,aliases='ls',help='list attached printers'"`
+	Print     printCmd     `kong:"cmd,help='print a text label'"`
+	Calibrate calibrateCmd `kong:"cmd,help='make the printer measure the loaded media'"`
+	Settings  settingsCmd  `kong:"cmd,help='print the stored configuration on a label'"`
+	Status    statusCmd    `kong:"cmd,help='query printer status'"`
+	Version   versionCmd   `kong:"cmd,help='show build version'"`
 }
 
 // Logger returns the logger configured by the global flags. Library code takes

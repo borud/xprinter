@@ -47,6 +47,9 @@ xprinter print --preview label.png --output job.tspl "Hello Bjørn"
 
 # a different label size, left aligned, in bold
 xprinter print --width 100 --height 50 --align left --bold "Shipping"
+
+# make the printer measure the loaded stock, then print what it found
+xprinter calibrate --show
 ```
 
 `xprinter print --help` lists the media, layout and quality flags. Text can also
@@ -120,6 +123,45 @@ func main() {
 | `pkg/transport` | getting bytes to the device |
 | `pkg/xprinter` | the device-level API: send jobs, read status |
 | `pkg/cli/xprinter` | the command line interface |
+
+## Measuring the loaded media
+
+The printer can work out the label length itself. `calibrate` feeds stock past
+the gap or black-mark sensor and stores what it measures — the programmatic
+equivalent of holding FEED at power-on, and the fix when the sensor starts
+mis-detecting after a media change.
+
+```sh
+xprinter calibrate                 # let the printer pick the sensor
+xprinter calibrate --mode gap      # or name it
+xprinter calibrate --show          # and print the result afterwards
+xprinter settings --measured       # print the stored measurements any time
+```
+
+From the library:
+
+```go
+err := p.Calibrate(ctx, tspl.CalibrateAuto, tspl.CalibrationHint{})
+err = p.PrintSettings(ctx, setup, tspl.MeasuredSettings...)
+```
+
+For stock with pre-printed artwork the sensor can mistake a logo for a gap, so
+`CalibrationHint` lets you supply approximate lengths in dots to work from.
+Hints must be close to the truth — the manual is clear that a wrong hint makes
+calibration fail rather than fall back to measuring unaided.
+
+Three limits, all structural:
+
+- **It consumes media.** The printer feeds several labels while measuring.
+- **It measures length only.** Both sensors sit along the feed path and there
+  is none across the head, so stock *width* cannot be detected and must be told
+  to the printer.
+- **The result comes back on paper, not over USB.** The values live in
+  `GETSETTING$`, which is a TSPL BASIC function, and the `OUT` command that
+  would return them to the host does nothing on this firmware. `PrintSettings`
+  therefore downloads a short BASIC program that prints them. Verified by
+  elimination: `DOWNLOAD`/`EOP` capture correctly, `KILL` and `~!F` work, the
+  interpreter runs downloaded programs — only `OUT` is missing.
 
 ## Transports
 
