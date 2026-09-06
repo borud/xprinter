@@ -150,8 +150,8 @@ xprinter settings --measured       # print the stored measurements any time
 From the library:
 
 ```go
-err := p.Calibrate(ctx, tspl.CalibrateAuto, tspl.CalibrationHint{})
-err = p.PrintSettings(ctx, setup, tspl.MeasuredSettings...)
+err := p.Calibrate(ctx, xprinter.CalibrateAuto)
+err = p.PrintSettings(ctx, stock, xprinter.MeasuredSettings...)
 ```
 
 For stock with pre-printed artwork the sensor can mistake a logo for a gap, so
@@ -217,6 +217,12 @@ go test -tags hardware ./...            # needs a printer attached; uses no medi
 XPRINTER_CONSUME_MEDIA=1 \
   go test -tags hardware ./pkg/xprinter/  # prints a real label
 ```
+
+## Building on this library
+
+`AGENTS.md` in the repository root is the contract for other programs: how to
+list printers, how to send raster, what identity to persist, and which hardware
+traps to expect. It is kept in step with the exported API.
 
 ## Background
 

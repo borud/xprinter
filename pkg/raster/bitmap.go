@@ -98,6 +98,11 @@ func (b *Bitmap) Draw(at image.Point, src *Bitmap) {
 	}
 }
 
+// DefaultThreshold is the luminance below which a pixel becomes a black dot.
+// Mid-grey: appropriate for artwork that was already designed as black on
+// white, which is what a label renderer produces.
+const DefaultThreshold = 128
+
 // FromImage converts img to 1-bit by thresholding its luminance: pixels darker
 // than threshold become black dots.
 func FromImage(img image.Image, threshold uint8) *Bitmap {

@@ -93,3 +93,63 @@ func Example_discover() {
 	}
 	defer p.Close()
 }
+
+// Example_raster is the path for an application that lays out labels itself
+// and hands over finished artwork. It mirrors the raster section of AGENTS.md;
+// if this stops compiling, that document is wrong.
+func Example_raster() {
+	ctx := context.Background()
+
+	device, err := xprinter.Find(ctx, "")
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	p, err := device.Open(ctx, nil)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer p.Close()
+
+	stock := model.Media{WidthMM: 50, HeightMM: 40, GapMM: 2, Type: model.MediaGap}
+
+	// Ask the library how big the artwork should be, rather than converting
+	// from millimetres. This already accounts for the head being narrower than
+	// wide stock.
+	size := p.NewLabel(stock).Bounds().Size()
+
+	artwork := image.NewGray(image.Rect(0, 0, size.X, size.Y))
+	// ... render into artwork at exactly this size ...
+
+	if err := p.PrintImage(ctx, stock, artwork, 1); err != nil {
+		log.Fatal(err)
+	}
+}
+
+// Example_status shows the checks worth doing before a print.
+func Example_status() {
+	ctx := context.Background()
+
+	p, err := xprinter.Open(ctx, "usb:", nil)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer p.Close()
+
+	status, err := p.Status(ctx)
+	if err != nil {
+		// A write-only transport cannot answer; treat this as unknown rather
+		// than as a fault.
+		log.Printf("status unavailable: %v", err)
+	} else if !status.OK() {
+		log.Fatalf("printer reports a fault: %s", status)
+	}
+
+	if err := p.Calibrate(ctx, xprinter.CalibrateAuto); err != nil {
+		log.Fatal(err)
+	}
+	if err := p.PrintSettings(ctx, model.Media{WidthMM: 50, HeightMM: 40, GapMM: 2},
+		xprinter.MeasuredSettings...); err != nil {
+		log.Fatal(err)
+	}
+}

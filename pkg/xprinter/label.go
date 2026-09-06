@@ -112,6 +112,16 @@ func (l *Label) Text(area image.Rectangle, text string, style raster.TextStyle) 
 	return pt, nil
 }
 
+// DrawImage thresholds img to 1 bit and composites it at at, using
+// raster.DefaultThreshold. For control over the threshold, convert with
+// raster.FromImage and use Draw.
+//
+// Anything falling outside the label is clipped silently, so check Bounds if
+// the image size is not already known to fit.
+func (l *Label) DrawImage(at image.Point, img image.Image) {
+	l.Draw(at, raster.FromImage(img, raster.DefaultThreshold))
+}
+
 // Job builds the TSPL job that prints this label the given number of times.
 // Print is usually what you want; this is for inspecting or storing the job.
 func (l *Label) Job(copies int) *tspl.Job {
@@ -134,6 +144,30 @@ func (l *Label) Job(copies int) *tspl.Job {
 // Print sends the label to the printer.
 func (p *Printer) Print(ctx context.Context, l *Label, copies int) error {
 	return p.Send(ctx, l.Job(copies))
+}
+
+// PrintImage renders an image onto a label and prints it.
+//
+// This is the path for callers that lay out labels themselves and hand over
+// finished artwork. The image is thresholded to 1 bit at
+// raster.DefaultThreshold and placed at the label's top-left corner.
+//
+// It fails rather than clipping if the image does not fit, because silently
+// losing part of a label someone designed is worse than a clear error. Render
+// at the size Label.Bounds reports, which already accounts for the print head
+// being narrower than wide stock.
+func (p *Printer) PrintImage(ctx context.Context, m model.Media, img image.Image, copies int) error {
+	label := p.NewLabel(m)
+
+	size := img.Bounds().Size()
+	if fits := label.Bounds().Size(); size.X > fits.X || size.Y > fits.Y {
+		return fmt.Errorf("image is %dx%d dots but the printable label is %dx%d",
+			size.X, size.Y, fits.X, fits.Y)
+	}
+
+	label.DrawImage(image.Point{}, img)
+
+	return p.Print(ctx, label, copies)
 }
 
 // PrintText is the one-call path: render text to fill the label, and print it.

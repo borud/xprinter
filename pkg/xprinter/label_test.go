@@ -2,6 +2,7 @@ package xprinter_test
 
 import (
 	"image"
+	"io"
 	"strings"
 	"testing"
 
@@ -149,3 +150,36 @@ func inkBounds(b *raster.Bitmap) image.Rectangle {
 
 	return r
 }
+
+func TestPrintImageRejectsOversizedArtwork(t *testing.T) {
+	// A designer handing over artwork bigger than the label should get an
+	// error, not a silently cropped print.
+	tooBig := image.NewGray(image.Rect(0, 0, 500, 400))
+
+	p := xprinter.New(&discardTransport{}, model.XP420B, nil)
+
+	err := p.PrintImage(t.Context(), stock(), tooBig, 1)
+	if err == nil {
+		t.Fatal("PrintImage accepted artwork larger than the label")
+	}
+	if !strings.Contains(err.Error(), "400x320") {
+		t.Errorf("error should state the printable size, got %v", err)
+	}
+}
+
+func TestPrintImageAcceptsExactFit(t *testing.T) {
+	exact := image.NewGray(image.Rect(0, 0, 400, 320))
+
+	p := xprinter.New(&discardTransport{}, model.XP420B, nil)
+
+	if err := p.PrintImage(t.Context(), stock(), exact, 1); err != nil {
+		t.Errorf("PrintImage: %v", err)
+	}
+}
+
+// discardTransport accepts writes and never answers.
+type discardTransport struct{}
+
+func (discardTransport) Write(p []byte) (int, error) { return len(p), nil }
+func (discardTransport) Read([]byte) (int, error)    { return 0, io.EOF }
+func (discardTransport) Close() error                { return nil }
