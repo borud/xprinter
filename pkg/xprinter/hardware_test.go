@@ -12,6 +12,7 @@ import (
 	"image"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/borud/xprinter/pkg/model"
 	"github.com/borud/xprinter/pkg/raster"
@@ -309,5 +310,55 @@ func TestHardwareTextOverflowModel(t *testing.T) {
 	}
 	if height < 320 {
 		t.Fatalf("label is only %d dots tall; the staircase needs 320", height)
+	}
+}
+
+// TestHardwareDirection settles whether DIRECTION 1 rotates the content or
+// merely changes which end of the label leaves the printer first.
+//
+//	XPRINTER_CONSUME_MEDIA=1 go test -tags hardware -run TestHardwareDirection ./pkg/xprinter/
+//
+// Two labels with identical, deliberately asymmetric content: a bar along the
+// top-left edge, text naming the corner, and a filled square at the
+// bottom-right. Comparing them answers it without any measurement.
+//
+//	identical           -> DIRECTION only affects feed order, content unmoved
+//	second is 180 apart -> DIRECTION rotates the image, so the origin moves
+func TestHardwareDirection(t *testing.T) {
+	if os.Getenv("XPRINTER_CONSUME_MEDIA") != "1" {
+		t.Skip("set XPRINTER_CONSUME_MEDIA=1 to run; this test prints two real labels")
+	}
+
+	p := openHardware(t)
+
+	stock := model.Media{WidthMM: 50, HeightMM: 40, GapMM: 2, Type: model.MediaGap}
+	width, height := p.Profile().LabelDots(stock)
+
+	for _, direction := range []int{0, 1} {
+		j := tspl.NewJob(tspl.PageSetup{
+			Media:     stock,
+			Profile:   p.Profile(),
+			Direction: direction,
+			Density:   8,
+			Speed:     3,
+		})
+
+		// A bar hugging the top-left edge only.
+		j.Bar(0, 0, 150, 12)
+		j.Text(12, 28, tspl.Font16x24, tspl.Rotate0, 1, 1, tspl.AlignDefault, "TOP LEFT")
+		j.Text(12, 120, tspl.Font24x32, tspl.Rotate0, 1, 1, tspl.AlignDefault,
+			fmt.Sprintf("DIR %d", direction))
+
+		// A filled square in the opposite corner.
+		j.Bar(width-60, height-60, 50, 50)
+
+		j.Print(1, 1)
+
+		if err := p.Send(t.Context(), j); err != nil {
+			t.Fatalf("send direction %d: %v", direction, err)
+		}
+		t.Logf("sent DIRECTION %d", direction)
+
+		time.Sleep(4 * time.Second)
 	}
 }

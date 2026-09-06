@@ -61,57 +61,66 @@ echo "from stdin" | xprinter print
 
 ## Library
 
+Print a text label, sized automatically:
+
 ```go
-package main
+p, err := xprinter.Open(ctx, "usb:", nil)
+defer p.Close()
 
-import (
-	"context"
-	"image"
-	"log"
-
-	"github.com/borud/xprinter/pkg/model"
-	"github.com/borud/xprinter/pkg/raster"
-	"github.com/borud/xprinter/pkg/tspl"
-	"github.com/borud/xprinter/pkg/xprinter"
-)
-
-func main() {
-	ctx := context.Background()
-
-	p, err := xprinter.Open(ctx, "usb:2d37:83d7", nil)
-	if err != nil {
-		log.Fatal(err)
-	}
-	defer p.Close()
-
-	stock := model.Media{WidthMM: 50, HeightMM: 40, GapMM: 2, Type: model.MediaGap}
-	width, height := p.Profile().LabelDots(stock)
-
-	label := raster.New(width, height)
-	_, err = raster.FitText(label, image.Rect(16, 16, width-16, height-16),
-		"Hello Bjørn", raster.TextStyle{
-			Font:   raster.DefaultFont(),
-			Align:  raster.AlignCenter,
-			VAlign: raster.VAlignMiddle,
-		})
-	if err != nil {
-		log.Fatal(err)
-	}
-
-	job := tspl.NewJob(tspl.PageSetup{
-		Media:   stock,
-		Profile: p.Profile(),
-		Density: 8,
-		Speed:   4,
-	})
-	job.Bitmap(0, 0, label, tspl.ModeOverwrite)
-	job.Print(1, 1)
-
-	if err := p.Send(ctx, job); err != nil {
-		log.Fatal(err)
-	}
-}
+stock := model.Media{WidthMM: 50, HeightMM: 40, GapMM: 2, Type: model.MediaGap}
+err = p.PrintText(ctx, stock, "Hello Bjørn")
 ```
+
+Compose one by hand when that isn't enough. A `Label` is a canvas in printer
+dots, already sized from the media and capped at the print head, so there is no
+millimetre arithmetic to get wrong:
+
+```go
+label := p.NewLabel(stock)
+area := label.Inset(2)                   // 2 mm margin
+
+label.Text(area, "Widget A", raster.TextStyle{Align: raster.AlignCenter, MaxPt: 24})
+
+code, _ := raster.QR(raster.QROptions{
+	Content: "https://example.com/widget-a", Level: raster.QRMedium,
+	ModuleSize: 4, QuietZone: 4,
+})
+label.Draw(image.Pt(120, 120), code)
+
+err = p.Print(ctx, label, 2)             // two copies
+```
+
+Drawing is additive, like ink on paper: text, barcodes and images composite onto
+whatever is already there. The zero `raster.TextStyle` is useful on its own —
+it means the embedded font at the printer's resolution.
+
+### Finding printers
+
+```go
+devices, err := xprinter.Discover(ctx)
+for _, d := range devices {
+	fmt.Println(d)          // Xprinter XP-420B (S420BUH123456789) at usb:2d37:83d7/…
+}
+
+device, err := xprinter.Find(ctx, "S420BUH123456789")   // id, serial, model or target
+p, err := device.Open(ctx, nil)
+```
+
+`Discover` reads descriptors only and holds nothing open, so it is safe to call
+while another process is printing. Each `Device` carries the manufacturer,
+model, serial, USB ids, the raw IEEE 1284 identification string, the advertised
+command languages, and a matched `model.Profile`.
+
+**Persist `Device.ID`, not `Device.Target`.** The target says where the printer
+is right now and changes when it is replugged or enumerated in a different
+order. The ID is the serial number, so it survives re-enumeration and is
+identical whichever transport found the device — the same printer seen as
+`usb:2d37:83d7/S123` and as `/dev/usb/lp0` gets the same ID. `Device.Stable`
+reports whether the printer supplied a serial at all; when it is false the ID
+distinguishes models but not individual units.
+
+`Find` accepts a unique substring, so a partial serial is enough. It fails
+rather than guessing when a query matches more than one printer.
 
 ### Packages
 

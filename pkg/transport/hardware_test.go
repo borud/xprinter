@@ -23,7 +23,11 @@ func TestHardwareDiscover(t *testing.T) {
 	}
 
 	for _, d := range devices {
-		t.Logf("target=%s vendor=%q product=%q serial=%q", d.Target, d.Vendor, d.Product, d.Serial)
+		t.Logf("target=%s transport=%s ids=%04x:%04x", d.Target, d.Transport, d.VendorID, d.ProductID)
+		t.Logf("  vendor=%q product=%q serial=%q", d.Vendor, d.Product, d.Serial)
+		t.Logf("  1284 raw=%q", d.DeviceID.Raw)
+		t.Logf("  1284 mfg=%q model=%q class=%q commands=%v",
+			d.DeviceID.Manufacturer(), d.DeviceID.Model(), d.DeviceID.Class(), d.DeviceID.Commands())
 	}
 }
 

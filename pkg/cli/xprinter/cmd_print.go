@@ -3,7 +3,6 @@ package xprinter
 import (
 	"context"
 	"fmt"
-	"image"
 	"image/png"
 	"io"
 	"os"
@@ -12,6 +11,7 @@ import (
 	"github.com/borud/xprinter/pkg/model"
 	"github.com/borud/xprinter/pkg/raster"
 	"github.com/borud/xprinter/pkg/tspl"
+	printer "github.com/borud/xprinter/pkg/xprinter"
 	"golang.org/x/image/font/sfnt"
 )
 
@@ -49,18 +49,18 @@ func (c *printCmd) Run(opt *Options) error {
 		return err
 	}
 
-	b, err := c.render(model.XP420B, text)
+	label, err := c.render(model.XP420B, text)
 	if err != nil {
 		return err
 	}
 
 	if c.Preview != "" {
-		if err := writePreview(c.Preview, b); err != nil {
+		if err := writePreview(c.Preview, label.Bitmap()); err != nil {
 			return err
 		}
 	}
 
-	job := c.job(b)
+	job := label.Job(c.Copies)
 
 	if c.Output != "" {
 		// #nosec G306 -- a TSPL job is not secret and is meant to be inspected
@@ -162,64 +162,44 @@ func (c *printCmd) alignment() raster.Align {
 	}
 }
 
-// render lays text out on a label-sized bitmap.
-func (c *printCmd) render(profile model.Profile, text string) (*raster.Bitmap, error) {
+// render lays text out on a label sized for the media.
+func (c *printCmd) render(profile model.Profile, text string) (*printer.Label, error) {
 	face, err := c.font()
 	if err != nil {
 		return nil, err
 	}
 
 	stock := c.media()
+	label := printer.NewLabel(profile, stock)
+	label.Density = c.Density
+	label.Speed = c.Speed
 
-	// The head can be narrower than the media. Laying out to the full label
-	// width would silently lose whatever falls past the head's last dot.
-	labelWidth, height := profile.LabelDots(stock)
-	width := profile.PrintableWidthDots(stock)
-	if width <= 0 || height <= 0 {
-		return nil, fmt.Errorf("label size %g x %g mm is empty", c.Width, c.Height)
-	}
-	if width < labelWidth {
+	labelWidth, _ := profile.LabelDots(stock)
+	if w := label.Bounds().Dx(); w < labelWidth {
 		fmt.Fprintf(os.Stderr, "note: %g mm media is wider than the %d mm print head; using the leftmost %d dots\n",
-			c.Width, profile.HeadWidthDots/profile.DotsPerMM, width)
+			c.Width, profile.HeadWidthDots/profile.DotsPerMM, w)
 	}
 
-	margin := profile.Dots(c.Margin)
-	area := image.Rect(margin, margin, width-margin, height-margin)
+	area := label.Inset(c.Margin)
 	if area.Dx() <= 0 || area.Dy() <= 0 {
 		return nil, fmt.Errorf("margin of %g mm leaves no room on a %g x %g mm label",
 			c.Margin, c.Width, c.Height)
 	}
 
-	b := raster.New(width, height)
-
-	pt, err := raster.FitText(b, area, text, raster.TextStyle{
+	pt, err := label.Text(area, text, raster.TextStyle{
 		Font:   face,
 		MinPt:  c.MinPt,
 		MaxPt:  c.MaxPt,
 		Align:  c.alignment(),
 		VAlign: c.verticalAlignment(),
-		DPI:    float64(profile.DPI()),
 	})
 	if err != nil {
-		return nil, fmt.Errorf("lay out text: %w", err)
+		return nil, err
 	}
-	fmt.Fprintf(os.Stderr, "fitted text at %.2fpt on a %dx%d dot label\n", pt, width, height)
+	fmt.Fprintf(os.Stderr, "fitted text at %.2fpt on a %dx%d dot label\n",
+		pt, label.Bounds().Dx(), label.Bounds().Dy())
 
-	return b, nil
-}
-
-// job wraps the rendered bitmap in a complete TSPL job.
-func (c *printCmd) job(b *raster.Bitmap) *tspl.Job {
-	j := tspl.NewJob(tspl.PageSetup{
-		Media:   c.media(),
-		Profile: model.XP420B,
-		Density: c.Density,
-		Speed:   c.Speed,
-	})
-	j.Bitmap(0, 0, b, tspl.ModeOverwrite)
-	j.Print(1, c.Copies)
-
-	return j
+	return label, nil
 }
 
 // send transmits the job, refusing to print into a reported fault.

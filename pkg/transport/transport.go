@@ -30,12 +30,27 @@ type Transport interface {
 }
 
 // DeviceInfo describes a printer found by Discover.
+//
+// Every field beyond Target and Transport is best-effort: a device that will
+// not answer its string descriptors is still worth reporting.
 type DeviceInfo struct {
 	// Target is the string to hand to Open.
-	Target  string
+	Target string
+
+	// Transport is the scheme that found this device: usb, dev or tcp.
+	Transport string
+
 	Vendor  string
 	Product string
 	Serial  string
+
+	// USB identifiers, zero for non-USB transports.
+	VendorID  uint16
+	ProductID uint16
+
+	// DeviceID is the parsed IEEE 1284 identification string, when the device
+	// or the operating system offers one.
+	DeviceID DeviceID
 }
 
 // opener creates a Transport from an already-parsed target.

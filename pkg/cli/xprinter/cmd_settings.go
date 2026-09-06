@@ -5,7 +5,7 @@ import (
 	"fmt"
 
 	"github.com/borud/xprinter/pkg/model"
-	"github.com/borud/xprinter/pkg/tspl"
+	printer "github.com/borud/xprinter/pkg/xprinter"
 )
 
 type settingsCmd struct {
@@ -25,17 +25,14 @@ func (c *settingsCmd) Run(opt *Options) error {
 	}
 	defer p.Close()
 
-	settings := tspl.DefaultSettings
+	settings := printer.DefaultSettings
 	if c.Measured {
-		settings = tspl.MeasuredSettings
+		settings = printer.MeasuredSettings
 	}
 
-	setup := tspl.PageSetup{
-		Media:   model.Media{WidthMM: c.Width, HeightMM: c.Height, GapMM: c.Gap, Type: model.MediaGap},
-		Profile: p.Profile(),
-	}
+	stock := model.Media{WidthMM: c.Width, HeightMM: c.Height, GapMM: c.Gap, Type: model.MediaGap}
 
-	if err := p.PrintSettings(ctx, setup, settings...); err != nil {
+	if err := p.PrintSettings(ctx, stock, settings...); err != nil {
 		return err
 	}
 

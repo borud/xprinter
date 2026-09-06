@@ -3,17 +3,16 @@ package xprinter
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 	"os"
+	"strings"
 
-	"github.com/borud/xprinter/pkg/transport"
 	printer "github.com/borud/xprinter/pkg/xprinter"
 )
 
 // Options is the top level command line interface.
 type Options struct {
-	Target    string `kong:"help='printer target, eg usb:2d37:83d7 or /dev/usb/lp0. defaults to the first printer found',short='t'"`
+	Target    string `kong:"help='which printer: an id, serial, model name or transport target. defaults to the only one found',short='t'"`
 	LogLevel  string `kong:"help='log level',default='warn',enum='debug,info,warn,error'"`
 	LogFormat string `kong:"help='log output format',default='text',enum='text,json'"`
 
@@ -49,29 +48,21 @@ func (o *Options) Logger() *slog.Logger {
 	return slog.New(slog.NewTextHandler(os.Stderr, opts))
 }
 
-// resolveTarget returns the explicit --target, or discovers one.
-func (o *Options) resolveTarget(ctx context.Context) (string, error) {
-	if o.Target != "" {
-		return o.Target, nil
-	}
-
-	devices, err := transport.Discover(ctx)
-	if err != nil {
-		return "", fmt.Errorf("discover printers: %w", err)
-	}
-	if len(devices) == 0 {
-		return "", fmt.Errorf("no printer found, and no --target given (transports: %v)", transport.Schemes())
-	}
-
-	return devices[0].Target, nil
-}
-
-// openPrinter connects to the selected printer.
+// openPrinter connects to the printer named by --target.
+//
+// The flag accepts an id, serial number, model name or transport target, and
+// is resolved through Find so that a partial serial is enough. A bare
+// transport target that matches no discovered device is passed through
+// unchanged, which is what makes tcp:// and file:// targets work.
 func (o *Options) openPrinter(ctx context.Context) (*printer.Printer, error) {
-	target, err := o.resolveTarget(ctx)
-	if err != nil {
+	device, err := printer.Find(ctx, o.Target)
+	if err == nil {
+		return device.Open(ctx, o.Logger())
+	}
+
+	if o.Target == "" || !strings.Contains(o.Target, ":") {
 		return nil, err
 	}
 
-	return printer.Open(ctx, target, o.Logger())
+	return printer.Open(ctx, o.Target, o.Logger())
 }

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"net/url"
 	"strconv"
 	"strings"
@@ -106,6 +107,62 @@ func targetFor(desc *gousb.DeviceDesc, serial string) string {
 	return t
 }
 
+// USB printer-class GET_DEVICE_ID request. The reply is a two-byte big-endian
+// length, counting itself, followed by the IEEE 1284 string.
+const (
+	requestTypeClassInterfaceIn = 0xa1
+	requestGetDeviceID          = 0x00
+	deviceIDBufferSize          = 1024
+)
+
+// readDeviceID asks the printer for its IEEE 1284 identification string.
+//
+// Best-effort: a device that refuses the request, or a platform that will not
+// route a class request without an interface claim, yields an empty DeviceID
+// rather than failing the whole enumeration.
+func readDeviceID(dev *gousb.Device, config, iface uint8) DeviceID {
+	buf := make([]byte, deviceIDBufferSize)
+
+	n, err := dev.Control(requestTypeClassInterfaceIn, requestGetDeviceID,
+		uint16(config), uint16(iface)<<8, buf)
+	if err != nil || n < 2 {
+		return DeviceID{}
+	}
+
+	// The declared length counts its own two bytes, and some devices overstate
+	// it, so trust whichever is smaller.
+	declared := int(buf[0])<<8 | int(buf[1])
+	end := min(declared, n)
+	if end < 2 {
+		return DeviceID{}
+	}
+
+	return ParseDeviceID(string(buf[2:end]))
+}
+
+// printerInterface returns the configuration and interface numbers of the
+// first printer-class interface.
+//
+// Both are single bytes on the wire, so descriptors reporting anything larger
+// are skipped rather than truncated into a request that would address the
+// wrong interface.
+func printerInterface(desc *gousb.DeviceDesc) (config, iface uint8, ok bool) {
+	for cfgNum, cfg := range desc.Configs {
+		for ifNum, intf := range cfg.Interfaces {
+			if cfgNum < 0 || cfgNum > math.MaxUint8 || ifNum < 0 || ifNum > math.MaxUint8 {
+				continue
+			}
+			for _, alt := range intf.AltSettings {
+				if alt.Class == gousb.ClassPrinter {
+					return uint8(cfgNum), uint8(ifNum), true
+				}
+			}
+		}
+	}
+
+	return 0, 0, false
+}
+
 func discoverUSB(_ context.Context) ([]DeviceInfo, error) {
 	usb := gousb.NewContext()
 	defer usb.Close()
@@ -123,12 +180,30 @@ func discoverUSB(_ context.Context) ([]DeviceInfo, error) {
 		product, _ := dev.Product()
 		serial, _ := dev.SerialNumber()
 
-		found = append(found, DeviceInfo{
-			Target:  targetFor(dev.Desc, serial),
-			Vendor:  manufacturer,
-			Product: product,
-			Serial:  serial,
-		})
+		info := DeviceInfo{
+			Target:    targetFor(dev.Desc, serial),
+			Transport: "usb",
+			Vendor:    manufacturer,
+			Product:   product,
+			Serial:    serial,
+			VendorID:  uint16(dev.Desc.Vendor),
+			ProductID: uint16(dev.Desc.Product),
+		}
+
+		if config, iface, ok := printerInterface(dev.Desc); ok {
+			info.DeviceID = readDeviceID(dev, config, iface)
+		}
+
+		// Prefer what the device says about itself over the USB string
+		// descriptors, which vendors sometimes leave generic.
+		if v := info.DeviceID.Manufacturer(); v != "" {
+			info.Vendor = v
+		}
+		if v := info.DeviceID.Model(); v != "" {
+			info.Product = v
+		}
+
+		found = append(found, info)
 		_ = dev.Close()
 	}
 

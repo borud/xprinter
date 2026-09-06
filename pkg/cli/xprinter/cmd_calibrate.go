@@ -5,7 +5,7 @@ import (
 	"fmt"
 
 	"github.com/borud/xprinter/pkg/model"
-	"github.com/borud/xprinter/pkg/tspl"
+	printer "github.com/borud/xprinter/pkg/xprinter"
 )
 
 type calibrateCmd struct {
@@ -30,7 +30,7 @@ func (c *calibrateCmd) Run(opt *Options) error {
 	}
 	defer p.Close()
 
-	hint := tspl.CalibrationHint{PaperLengthDots: c.PaperLength, GapLengthDots: c.GapLength}
+	hint := printer.CalibrationHint{PaperLengthDots: c.PaperLength, GapLengthDots: c.GapLength}
 	if err := p.Calibrate(ctx, c.mode(), hint); err != nil {
 		return err
 	}
@@ -43,20 +43,19 @@ func (c *calibrateCmd) Run(opt *Options) error {
 		return nil
 	}
 
-	return p.PrintSettings(ctx, tspl.PageSetup{
-		Media:   model.Media{WidthMM: c.Width, HeightMM: c.Height, GapMM: c.Gap, Type: model.MediaGap},
-		Profile: p.Profile(),
-	}, tspl.MeasuredSettings...)
+	stock := model.Media{WidthMM: c.Width, HeightMM: c.Height, GapMM: c.Gap, Type: model.MediaGap}
+
+	return p.PrintSettings(ctx, stock, printer.MeasuredSettings...)
 }
 
-func (c *calibrateCmd) mode() tspl.CalibrationMode {
+func (c *calibrateCmd) mode() printer.CalibrationMode {
 	switch c.Mode {
 	case "auto":
-		return tspl.CalibrateAuto
+		return printer.CalibrateAuto
 	case "gap":
-		return tspl.CalibrateGap
+		return printer.CalibrateGap
 	case "black-mark":
-		return tspl.CalibrateBlackMark
+		return printer.CalibrateBlackMark
 	default:
 		panic(fmt.Sprintf("unexpected calibration mode: %q", c.Mode))
 	}

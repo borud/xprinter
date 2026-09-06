@@ -1,5 +1,7 @@
 package model
 
+import "strings"
+
 // Profile describes the fixed characteristics of a printer model.
 //
 // Resolution is expressed as whole dots per millimetre rather than as DPI
@@ -63,4 +65,21 @@ func (p Profile) LabelDots(m Media) (width, height int) {
 // complaining, so content laid out past this point simply disappears.
 func (p Profile) PrintableWidthDots(m Media) int {
 	return min(p.Dots(m.WidthMM), p.HeadWidthDots)
+}
+
+// profiles maps a printer model name to its profile.
+var profiles = map[string]Profile{
+	"XP-420B": XP420B,
+}
+
+// ProfileFor looks up a profile by model name, case-insensitively. The second
+// return reports whether the model was recognised; when it is false the
+// returned profile is XP420B, which is a reasonable default for this family but
+// a guess.
+func ProfileFor(name string) (Profile, bool) {
+	if p, ok := profiles[strings.ToUpper(strings.TrimSpace(name))]; ok {
+		return p, true
+	}
+
+	return XP420B, false
 }
