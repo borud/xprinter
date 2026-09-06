@@ -71,6 +71,12 @@ const (
 // For the bitmap fonts, xMul and yMul are integer multipliers from 1 to 10. For
 // FontScalable they are the width and height in points, where a point is 1/72
 // inch.
+//
+// Keep x inside the label. The firmware reduces an out-of-range x modulo the
+// label width rather than clamping or complaining, so x=400 on a 400-dot label
+// silently prints at the left edge. Text that then runs off the right edge is
+// clipped mid-glyph and the remainder discarded. Measured; see
+// plan/findings.md F6.
 func (j *Job) Text(x, y int, f Font, rot Rotation, xMul, yMul int, align Align, s string) {
 	if align == AlignDefault {
 		j.Command("TEXT %d,%d,%s,%d,%d,%d,%s", x, y, quote(string(f)), rot, xMul, yMul, quote(s))

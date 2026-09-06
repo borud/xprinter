@@ -194,3 +194,58 @@ func TestHardwarePrintCodes(t *testing.T) {
 		t.Fatalf("Send: %v", err)
 	}
 }
+
+// TestHardwareTextOverflow answers plan/findings.md O2: does a TEXT that runs
+// past the right edge of the label wrap or get clipped?
+//
+//	XPRINTER_CONSUME_MEDIA=1 go test -tags hardware -run TestHardwareTextOverflow ./pkg/xprinter/
+//
+// Each case uses a distinct run of characters, so wherever a fragment appears
+// on the label it can be traced back to the case it came from. The cases are
+// spaced far enough apart vertically that a wrap onto a following line lands in
+// clear space rather than on top of the next case.
+func TestHardwareTextOverflow(t *testing.T) {
+	if os.Getenv("XPRINTER_CONSUME_MEDIA") != "1" {
+		t.Skip("set XPRINTER_CONSUME_MEDIA=1 to run; this test prints a real label")
+	}
+
+	p := openHardware(t)
+
+	stock := model.Media{WidthMM: 50, HeightMM: 40, GapMM: 2, Type: model.MediaGap}
+	width, height := p.Profile().LabelDots(stock)
+
+	j := tspl.NewJob(tspl.PageSetup{
+		Media:   stock,
+		Profile: p.Profile(),
+		Density: 8,
+		Speed:   3,
+	})
+
+	// Reference marks: the label outline and a tick at the right edge, so the
+	// boundary is visible in a photograph.
+	j.Box(0, 0, width-1, height-1, 2)
+	j.Bar(width-2, 0, 2, 40)
+
+	// Control: entirely inside the label.
+	j.Text(8, 8, tspl.Font12x20, tspl.Rotate0, 1, 1, tspl.AlignDefault, "CONTROL")
+
+	// A: starts inside, runs past the right edge.
+	j.Text(340, 60, tspl.Font12x20, tspl.Rotate0, 1, 1, tspl.AlignDefault, "0123456789ABCDEF")
+
+	// B: starts exactly at the label width.
+	j.Text(width, 120, tspl.Font12x20, tspl.Rotate0, 1, 1, tspl.AlignDefault, "GHIJKLMN")
+
+	// C: starts well beyond the label width.
+	j.Text(width+60, 180, tspl.Font12x20, tspl.Rotate0, 1, 1, tspl.AlignDefault, "OPQRSTUV")
+
+	// D: same as A but a larger font, in case the behaviour is font dependent.
+	j.Text(344, 240, tspl.Font16x24, tspl.Rotate0, 1, 1, tspl.AlignDefault, "WXYZ0123")
+
+	j.Print(1, 1)
+
+	t.Logf("label is %dx%d dots; job is %d bytes", width, height, j.Len())
+
+	if err := p.Send(t.Context(), j); err != nil {
+		t.Fatalf("Send: %v", err)
+	}
+}
