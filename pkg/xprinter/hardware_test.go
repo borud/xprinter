@@ -8,6 +8,7 @@
 package xprinter_test
 
 import (
+	"fmt"
 	"image"
 	"os"
 	"testing"
@@ -247,5 +248,66 @@ func TestHardwareTextOverflow(t *testing.T) {
 
 	if err := p.Send(t.Context(), j); err != nil {
 		t.Fatalf("Send: %v", err)
+	}
+}
+
+// TestHardwareTextOverflowModel separates the two models left open by F6:
+// is an out-of-range x reduced modulo the label width, or is the image buffer
+// addressed linearly so that overflow lands on a following row?
+//
+//	XPRINTER_CONSUME_MEDIA=1 go test -tags hardware -run TestHardwareTextOverflowModel ./pkg/xprinter/
+//
+// The two differ by one row per whole label width of overflow, which is a
+// single dot and unmeasurable. So amplify it: place the same text at
+// x = k*width + r for several k. Under the modulo model every case lands on the
+// same spot and overprints into a smudge. Under the linear model they form a
+// staircase, each k rows below the last.
+//
+// Coordinates stay below 32767 in case the firmware parses them as a signed
+// 16-bit value.
+func TestHardwareTextOverflowModel(t *testing.T) {
+	if os.Getenv("XPRINTER_CONSUME_MEDIA") != "1" {
+		t.Skip("set XPRINTER_CONSUME_MEDIA=1 to run; this test prints a real label")
+	}
+
+	p := openHardware(t)
+
+	stock := model.Media{WidthMM: 50, HeightMM: 40, GapMM: 2, Type: model.MediaGap}
+	width, height := p.Profile().LabelDots(stock)
+
+	j := tspl.NewJob(tspl.PageSetup{
+		Media:   stock,
+		Profile: p.Profile(),
+		Density: 8,
+		Speed:   3,
+	})
+	j.Box(0, 0, width-1, height-1, 2)
+
+	// Series 1, all nominally at y=30, left inset r=20.
+	for i, k := range []int{0, 24, 48, 72} {
+		x := k*width + 20
+		j.Text(x, 30, tspl.Font12x20, tspl.Rotate0, 1, 1, tspl.AlignDefault,
+			fmt.Sprintf("K%d", i))
+		t.Logf("series 1 case %d: x=%d (k=%d) -> modulo predicts (20,30), linear predicts (20,%d)",
+			i, x, k, 30+k)
+	}
+
+	// Series 2 repeats the experiment at a different inset, to confirm the
+	// remainder r is preserved rather than the whole coordinate collapsing.
+	for i, k := range []int{0, 24} {
+		x := k*width + 200
+		j.Text(x, 190, tspl.Font12x20, tspl.Rotate0, 1, 1, tspl.AlignDefault,
+			fmt.Sprintf("R%d", i))
+		t.Logf("series 2 case %d: x=%d (k=%d) -> modulo predicts (200,190), linear predicts (200,%d)",
+			i, x, k, 190+k)
+	}
+
+	j.Print(1, 1)
+
+	if err := p.Send(t.Context(), j); err != nil {
+		t.Fatalf("Send: %v", err)
+	}
+	if height < 320 {
+		t.Fatalf("label is only %d dots tall; the staircase needs 320", height)
 	}
 }

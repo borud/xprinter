@@ -72,10 +72,12 @@ const (
 // FontScalable they are the width and height in points, where a point is 1/72
 // inch.
 //
-// Keep x inside the label. The firmware reduces an out-of-range x modulo the
-// label width rather than clamping or complaining, so x=400 on a 400-dot label
-// silently prints at the left edge. Text that then runs off the right edge is
-// clipped mid-glyph and the remainder discarded. Measured; see
+// Keep x inside the label. The firmware does not bounds-check it: the origin
+// becomes a linear buffer offset, so an x of k*width+r renders at (r, y+k). On
+// a 400-dot label x=400 prints at the left edge one row down, and x=28820 is
+// accepted and lands 72 rows down. Text that then runs off the right edge is
+// clipped mid-glyph and the remainder discarded, because the glyph blitter does
+// clip per row even though the origin does not. Measured; see
 // plan/findings.md F6.
 func (j *Job) Text(x, y int, f Font, rot Rotation, xMul, yMul int, align Align, s string) {
 	if align == AlignDefault {
