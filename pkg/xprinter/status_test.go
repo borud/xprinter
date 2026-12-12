@@ -23,8 +23,8 @@ func TestParseStatusFrameFromDevice(t *testing.T) {
 	}
 }
 
-// TestParseStatusFrameSkipsLeadingJunk covers the desync case: a stale reply
-// sitting in front of the frame we actually want must not shift the decode.
+// TestParseStatusFrameSkipsLeadingJunk checks that stale bytes in front of a
+// status frame do not shift the decode.
 func TestParseStatusFrameSkipsLeadingJunk(t *testing.T) {
 	buf := append([]byte("DRAM:128\r"), 0x02, 'P', '@', '@', '@', 0x03, 0x0d, 0x0a)
 
@@ -127,9 +127,8 @@ func TestStatusDecoding(t *testing.T) {
 	}
 }
 
-// TestUnknownCodesDoNotPanic matters because these values come off the wire.
-// A firmware revision reporting a code this table predates must degrade to a
-// readable string, not crash the caller.
+// TestUnknownCodesDoNotPanic checks that status codes missing from the name
+// tables are shown as hex, since other firmware versions may report them.
 func TestUnknownCodesDoNotPanic(t *testing.T) {
 	s := Status{State: State(0x7f), Warning: Warning(0x7e), Fault: Fault(0x7d), MediaFault: MediaFault(0x7c)}
 

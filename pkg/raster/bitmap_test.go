@@ -9,9 +9,8 @@ import (
 	"github.com/borud/xprinter/pkg/raster"
 )
 
-// TestNewIsAllWhite guards the inverted bit convention. In TSPL a 0 bit is a
-// black dot, so a zero-filled buffer prints solid black. If someone "tidies"
-// New into a plain make() this test is the thing that catches it.
+// TestNewIsAllWhite checks that New fills with 1 bits. A zero-filled buffer
+// would print solid black.
 func TestNewIsAllWhite(t *testing.T) {
 	b := raster.New(64, 8)
 
@@ -101,9 +100,9 @@ func TestPaddingBitsStayWhite(t *testing.T) {
 	}
 }
 
-// TestFromImageMatchesProbe reproduces the polarity test printed on the real
-// printer: a 128x48 block, left half black. The hardware confirmed the 0x00
-// half prints black.
+// TestFromImageMatchesProbe converts the pattern used to confirm the bit
+// polarity on a printer, a 128x48 block with its left half black, and expects
+// 0x00 bytes for the black half.
 func TestFromImageMatchesProbe(t *testing.T) {
 	const w, h = 128, 48
 

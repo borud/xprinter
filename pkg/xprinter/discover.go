@@ -10,21 +10,20 @@ import (
 	"github.com/borud/xprinter/pkg/transport"
 )
 
-// Device is a label printer found on this machine.
+// Device is a label printer found by Discover.
 //
-// Prefer ID over Target when remembering a printer between runs. Target is
-// where the device is right now and can change when it is unplugged, moved to
-// another port, or enumerated in a different order at boot. ID identifies the
-// physical unit.
+// To remember a printer between runs, store ID rather than Target. Target is
+// where the device is right now and can change when it is replugged, moved to
+// another port or enumerated in a different order at boot.
 type Device struct {
 	// ID identifies the physical printer. It is the serial number when the
-	// device reports one, which survives re-enumeration and is the same
-	// whichever transport found the device. Check Stable before relying on it.
+	// device reports one, which stays the same across re-enumeration and
+	// transports. Check Stable before relying on it.
 	ID string
 
 	// Stable reports whether ID names this individual unit. It is false when
-	// the printer reports no serial number, in which case ID distinguishes
-	// models but not units, and two identical printers will collide.
+	// the printer reports no serial number; ID then distinguishes models but
+	// not units, so two identical printers get the same ID.
 	Stable bool
 
 	// Target is the current address to hand to Open.
@@ -33,6 +32,8 @@ type Device struct {
 	// Transport names the connection: usb, dev or tcp.
 	Transport string
 
+	// Manufacturer, Model and Serial are as reported by the device. Any of
+	// them may be empty.
 	Manufacturer string
 	Model        string
 	Serial       string
@@ -42,25 +43,24 @@ type Device struct {
 	VendorID  uint16
 	ProductID uint16
 
-	// Commands lists the languages the device advertises in its IEEE 1284
-	// identification string.
-	//
-	// Treat it as a hint and nothing more. The XP-420B advertises "CEZD",
-	// which does not mention TSPL, and speaks TSPL2 fluently.
+	// Commands lists the command languages the device advertises in its IEEE
+	// 1284 identification string. Treat it as a hint only: the XP-420B
+	// advertises "CEZD", which does not mention TSPL, yet speaks TSPL2.
 	Commands []string
 
 	// DeviceIDString is the raw IEEE 1284 string, empty if the device did not
 	// provide one.
 	DeviceIDString string
 
-	// Profile describes the printer's geometry. Recognised reports whether it
-	// was matched from the model name; when false, Profile is a sensible
-	// default for this printer family rather than a known-correct one.
+	// Profile describes the printer's resolution and head width. Recognised
+	// reports whether it was matched from the model name; when false, Profile
+	// is a default for this printer family and may be wrong.
 	Profile    model.Profile
 	Recognised bool
 }
 
-// String renders the device for a person: model, id and where it is.
+// String returns a human-readable description: manufacturer and model, ID
+// and Target.
 func (d Device) String() string {
 	name := strings.TrimSpace(d.Manufacturer + " " + d.Model)
 	if name == "" {
@@ -70,7 +70,8 @@ func (d Device) String() string {
 	return fmt.Sprintf("%s (%s) at %s", name, d.ID, d.Target)
 }
 
-// Open connects to this device. Pass a nil logger to use the default.
+// Open connects to the device at its current Target, using its Profile. A nil
+// log uses slog.Default.
 func (d Device) Open(ctx context.Context, log *slog.Logger) (*Printer, error) {
 	if log == nil {
 		log = slog.Default()
@@ -84,13 +85,10 @@ func (d Device) Open(ctx context.Context, log *slog.Logger) (*Printer, error) {
 	return New(t, d.Profile, log), nil
 }
 
-// Discover enumerates the label printers reachable from this machine.
-//
-// It reads descriptors only and does not hold any device open, so it is safe
-// to call while another process is printing.
-//
-// An empty result and a nil error means no printer was found, which is a normal
-// state rather than a failure.
+// Discover lists the label printers reachable from this machine. It reads
+// device descriptors without opening the devices, so it is safe to call while
+// another process is printing. If no printer is found it returns an empty
+// slice and a nil error.
 func Discover(ctx context.Context) ([]Device, error) {
 	found, err := transport.Discover(ctx)
 	if err != nil {
@@ -105,12 +103,12 @@ func Discover(ctx context.Context) ([]Device, error) {
 	return devices, nil
 }
 
-// Find returns the one device matching query, which may be an ID, a serial
-// number, a model name, or a target. Matching is case-insensitive and accepts
-// a unique prefix or substring, so a partial serial is enough.
+// Find returns the single device matching query, which may be an ID, serial
+// number, model name or target. Matching is a case-insensitive substring
+// match, so part of a serial number is enough. An empty query matches when
+// exactly one printer is attached.
 //
-// It fails if nothing matches, and also if more than one device does, rather
-// than silently picking one.
+// Find returns an error if no device matches or if more than one does.
 func Find(ctx context.Context, query string) (Device, error) {
 	devices, err := Discover(ctx)
 	if err != nil {
@@ -172,8 +170,8 @@ func deviceFrom(info transport.DeviceInfo) Device {
 		DeviceIDString: info.DeviceID.Raw,
 	}
 
-	// The 1284 string is the device describing itself, so prefer it over USB
-	// string descriptors, which vendors sometimes leave generic.
+	// Fall back to the serial in the IEEE 1284 string when the transport
+	// reported none.
 	if v := info.DeviceID.Serial(); v != "" && d.Serial == "" {
 		d.Serial = v
 	}
@@ -184,12 +182,11 @@ func deviceFrom(info transport.DeviceInfo) Device {
 	return d
 }
 
-// identify derives a durable identifier.
-//
-// The serial number is used in preference to anything else because it is the
-// only field that survives re-enumeration and is identical whichever transport
-// found the device: the same printer discovered as usb:2d37:83d7/S123 and as
-// /dev/usb/lp0 gets the same ID.
+// identify returns the device's ID and whether it is stable. The serial number
+// is preferred because it is the only field that is the same across
+// re-enumeration and transports: one printer seen as usb:2d37:83d7/S123 and as
+// /dev/usb/lp0 gets the same ID. Without one it falls back to the USB vendor
+// and product IDs, then to the target.
 func identify(d Device) (id string, stable bool) {
 	if s := strings.TrimSpace(d.Serial); s != "" {
 		return s, true

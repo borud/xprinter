@@ -4,19 +4,18 @@ import "strings"
 
 // Profile describes the fixed characteristics of a printer model.
 //
-// Resolution is expressed as whole dots per millimetre rather than as DPI
-// because that is what the hardware actually is: the head lays down 8 dots/mm,
-// and the advertised "203 dpi" is 8 x 25.4 = 203.2 rounded down. Measuring a
-// 50 x 40 mm label as exactly 400 x 320 dots confirms it. Deriving dots from a
-// rounded DPI figure instead would put 50 mm at 399 dots and drift.
+// Resolution is whole dots per millimetre because that is what the head
+// prints: "203 dpi" is 8 dots/mm (203.2 dpi) rounded down, and converting
+// through the rounded figure would make 50 mm 399 dots instead of 400.
 type Profile struct {
+	// Name is the model name, such as "XP-420B".
 	Name string
 
 	// DotsPerMM is the head's resolution.
 	DotsPerMM int
 
-	// HeadWidthDots is how much of the media the head can actually mark. It
-	// can be narrower than the widest media the transport accepts.
+	// HeadWidthDots is the width the head can mark. It can be narrower than
+	// the widest media the printer feeds.
 	HeadWidthDots int
 
 	// MaxMediaWidthMM is the widest stock the printer will feed.
@@ -26,12 +25,8 @@ type Profile struct {
 	MaxLengthMM float64
 }
 
-// XP420B is the profile for the Xprinter XP-420B.
-//
-// The head covers 108 mm (4.25 in), which at 8 dots/mm is 864 dots. Media may
-// be up to 116 mm wide, so the head is narrower than the widest supported
-// stock — use PrintableWidthDots rather than the label width when deciding how
-// much room there is to draw in.
+// XP420B is the profile for the Xprinter XP-420B: 8 dots/mm, with a 108 mm
+// (864-dot) head that is narrower than the 116 mm widest media.
 var XP420B = Profile{
 	Name:            "XP-420B",
 	DotsPerMM:       8,
@@ -40,8 +35,8 @@ var XP420B = Profile{
 	MaxLengthMM:     1778,
 }
 
-// Dots converts millimetres to printer dots, truncating toward zero as the
-// firmware does.
+// Dots converts mm millimetres to dots, truncating toward zero as the firmware
+// does.
 func (p Profile) Dots(mm float64) int {
 	return int(mm * float64(p.DotsPerMM))
 }
@@ -51,31 +46,27 @@ func (p Profile) DPI() int {
 	return p.DotsPerMM * 254 / 10
 }
 
-// LabelDots returns the full extent of m in dots, ignoring how much of it the
-// head can reach. Use PrintableWidthDots to bound anything you intend to draw.
+// LabelDots returns the width and height of a label of m in dots, whether or
+// not the head can reach all of it. Use PrintableWidthDots to bound drawing.
 func (p Profile) LabelDots(m Media) (width, height int) {
 	return p.Dots(m.WidthMM), p.Dots(m.HeightMM)
 }
 
-// PrintableWidthDots returns how wide the printer can actually mark on m: the
-// label width, capped at the head width.
-//
-// These differ on wide stock. The XP-420B feeds media up to 116 mm but its
-// head covers only 108 mm, and the firmware clips silently rather than
-// complaining, so content laid out past this point simply disappears.
+// PrintableWidthDots returns the width in dots the printer can mark on m: the
+// label width, capped at the head width. Anything beyond it is silently
+// clipped by the firmware.
 func (p Profile) PrintableWidthDots(m Media) int {
 	return min(p.Dots(m.WidthMM), p.HeadWidthDots)
 }
 
-// profiles maps a printer model name to its profile.
+// profiles is keyed by upper-case model name.
 var profiles = map[string]Profile{
 	"XP-420B": XP420B,
 }
 
-// ProfileFor looks up a profile by model name, case-insensitively. The second
-// return reports whether the model was recognised; when it is false the
-// returned profile is XP420B, which is a reasonable default for this family but
-// a guess.
+// ProfileFor returns the profile for a model name, ignoring case and
+// surrounding space. The bool reports whether the model was recognised; if
+// not, it returns XP420B as a best guess for the family.
 func ProfileFor(name string) (Profile, bool) {
 	if p, ok := profiles[strings.ToUpper(strings.TrimSpace(name))]; ok {
 		return p, true

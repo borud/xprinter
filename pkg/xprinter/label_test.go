@@ -23,8 +23,9 @@ func TestLabelSize(t *testing.T) {
 	}
 }
 
-// TestLabelCapsWidthAtTheHead is the property that keeps content from silently
-// vanishing on stock wider than the print head.
+// TestLabelCapsWidthAtTheHead checks that on media wider than the print head
+// the label is only as wide as the head, so nothing is drawn where it cannot
+// print.
 func TestLabelCapsWidthAtTheHead(t *testing.T) {
 	wide := model.Media{WidthMM: 116, HeightMM: 40, GapMM: 2, Type: model.MediaGap}
 
@@ -57,8 +58,8 @@ func TestLabelStartsBlank(t *testing.T) {
 	}
 }
 
-// TestLabelTextNeedsNoConfiguration covers the ergonomic promise: the zero
-// TextStyle works, picking up the embedded font and the printer's resolution.
+// TestLabelTextNeedsNoConfiguration checks that the zero TextStyle works,
+// using the embedded font and the printer's resolution.
 func TestLabelTextNeedsNoConfiguration(t *testing.T) {
 	l := xprinter.NewLabel(model.XP420B, stock())
 

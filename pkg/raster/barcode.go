@@ -22,16 +22,17 @@ const (
 	Code39
 	EAN13
 	EAN8
-	ITF // interleaved 2 of 5
+	// ITF is Interleaved 2 of 5.
+	ITF
 )
 
-// String returns the symbology's name.
+// String returns the symbology's name, such as "Code 128".
 func (s Symbology) String() string {
 	return s.kind()
 }
 
-// kind returns the boombuler code kind this symbology must encode to. It
-// doubles as the name used in error messages.
+// kind returns the code kind the encoder reports for this symbology. It is
+// also the symbology's display name.
 func (s Symbology) kind() string {
 	switch s {
 	case Code128:
@@ -49,8 +50,7 @@ func (s Symbology) kind() string {
 	}
 }
 
-// encode produces the bar pattern, one module per pixel of the returned
-// image's width.
+// encode returns the bar pattern with one module per pixel of width.
 func (s Symbology) encode(content string) (barcode.Barcode, error) {
 	switch s {
 	case Code128:
@@ -60,8 +60,8 @@ func (s Symbology) encode(content string) (barcode.Barcode, error) {
 		// in the symbology and rarely wanted by scanners in the field.
 		return code39.Encode(content, false, false)
 	case EAN13, EAN8:
-		// One encoder covers both; the digit count picks the variant, which is
-		// why Barcode verifies the result against the requested symbology.
+		// One encoder covers both and picks the variant from the digit count,
+		// so Barcode checks the result against the requested symbology.
 		return ean.Encode(content)
 	case ITF:
 		return twooffive.Encode(content, true)
@@ -72,20 +72,24 @@ func (s Symbology) encode(content string) (barcode.Barcode, error) {
 
 // BarcodeOptions describes a one-dimensional barcode to rasterize.
 type BarcodeOptions struct {
-	Symbology   Symbology
-	Content     string
-	ModuleWidth int // dots per narrow bar, at least 1
-	Height      int // bar height in dots, at least 1
-	QuietZone   int // white margin left and right, in modules
+	// Symbology is the barcode encoding.
+	Symbology Symbology
+	// Content is the data to encode.
+	Content string
+	// ModuleWidth is the width of the narrowest bar in dots, at least 1.
+	ModuleWidth int
+	// Height is the bar height in dots, at least 1.
+	Height int
+	// QuietZone is the white margin on the left and right, in modules.
+	QuietZone int
 }
 
-// Barcode rasterizes a one-dimensional barcode.
-//
-// Every module is expanded to exactly ModuleWidth dots, so the result is
-// (modules + 2*QuietZone) * ModuleWidth dots wide and Height dots tall.
-// Nothing is resampled: on a 203 dpi head a narrow bar that is not a whole
-// number of dots scans badly, and interpolation would blur the bar edges.
-// Read the returned bitmap's Width and Height for layout.
+// Barcode renders a one-dimensional barcode. Each module is exactly
+// ModuleWidth dots wide, since bars that are not a whole number of dots scan
+// badly, so the bitmap is (modules + 2*QuietZone) * ModuleWidth dots wide and
+// Height dots tall. It returns an error for invalid options, for content the
+// symbology cannot encode, and for content that encodes as a different
+// symbology, such as 8 digits requested as EAN13.
 func Barcode(opts BarcodeOptions) (*Bitmap, error) {
 	if opts.ModuleWidth < 1 {
 		return nil, fmt.Errorf("module width must be at least 1 dot, got %d", opts.ModuleWidth)
@@ -124,13 +128,17 @@ type QRLevel int
 
 // The four error-correction levels defined by the QR standard.
 const (
-	QRLow      QRLevel = iota // recovers ~7% of the symbol
-	QRMedium                  // recovers ~15%
-	QRQuartile                // recovers ~25%
-	QRHigh                    // recovers ~30%
+	// QRLow recovers about 7% of the symbol.
+	QRLow QRLevel = iota
+	// QRMedium recovers about 15% of the symbol.
+	QRMedium
+	// QRQuartile recovers about 25% of the symbol.
+	QRQuartile
+	// QRHigh recovers about 30% of the symbol.
+	QRHigh
 )
 
-// String returns the level's single-letter standard name.
+// String returns the level's standard single-letter name: L, M, Q or H.
 func (l QRLevel) String() string {
 	return l.level().String()
 }
@@ -152,19 +160,21 @@ func (l QRLevel) level() qr.ErrorCorrectionLevel {
 
 // QROptions describes a QR code to rasterize.
 type QROptions struct {
-	Content    string
-	Level      QRLevel
-	ModuleSize int // dots per module ("cell"), at least 1
-	QuietZone  int // white margin on all four sides, in modules; the standard asks for 4
+	// Content is the data to encode.
+	Content string
+	// Level is the error-correction level.
+	Level QRLevel
+	// ModuleSize is the side of one module (cell) in dots, at least 1.
+	ModuleSize int
+	// QuietZone is the white margin on all four sides, in modules. The QR
+	// standard asks for 4.
+	QuietZone int
 }
 
-// QR rasterizes a QR code.
-//
-// Each module becomes a solid ModuleSize x ModuleSize block of dots, with no
-// resampling, for the same reason as Barcode. The symbol version — and so the
-// bitmap's size — depends on how much data fits at the chosen error-correction
-// level, so the caller cannot predict it and must read the returned bitmap's
-// Width and Height.
+// QR renders a square QR code, with each module a solid block of ModuleSize by
+// ModuleSize dots. The symbol size depends on the content and error-correction
+// level, so read the returned bitmap's Width and Height for layout. It returns
+// an error for invalid options or content too long to encode.
 func QR(opts QROptions) (*Bitmap, error) {
 	if opts.ModuleSize < 1 {
 		return nil, fmt.Errorf("module size must be at least 1 dot, got %d", opts.ModuleSize)
@@ -197,8 +207,7 @@ func QR(opts QROptions) (*Bitmap, error) {
 	return b, nil
 }
 
-// fillModule paints one module as a solid block of black dots. Going through
-// Set keeps the inverted bit convention in one place — see the package doc.
+// fillModule paints one module as a solid block of black dots.
 func fillModule(b *Bitmap, x0, y0, w, h int) {
 	for y := y0; y < y0+h; y++ {
 		for x := x0; x < x0+w; x++ {
@@ -207,9 +216,8 @@ func fillModule(b *Bitmap, x0, y0, w, h int) {
 	}
 }
 
-// isDark reports whether c is a bar rather than a gap. Thresholding luminance
-// rather than comparing against a colour scheme keeps this independent of
-// which scheme the encoder happened to use.
+// isDark reports whether c is a bar rather than a gap. It thresholds luminance
+// so it does not depend on the exact colours the encoder uses.
 func isDark(c color.Color) bool {
 	return color.GrayModel.Convert(c).(color.Gray).Y < 0x80
 }

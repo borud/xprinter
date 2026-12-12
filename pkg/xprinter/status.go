@@ -3,9 +3,7 @@ package xprinter
 import "fmt"
 
 // The printer answers <ESC>!S with <STX><4 status bytes><ETX><CR><LF>. Every
-// status byte has bit 6 set, so the "nothing to report" value of each is
-// '@' (0x40) — see the StateNormal, WarningNone, FaultNone and MediaFaultNone
-// constants below.
+// status byte has bit 6 set, so '@' (0x40) means nothing to report.
 const (
 	stx = 0x02
 	etx = 0x03
@@ -21,7 +19,7 @@ const (
 // State is the printer's current activity, from status byte 1.
 type State byte
 
-// Printer states.
+// Printer states. StateNormal means idle.
 const (
 	StateNormal          State = '@'
 	StatePaused          State = '`'
@@ -38,7 +36,7 @@ const (
 // Warning is a non-fatal condition, from status byte 2.
 type Warning byte
 
-// Printer warnings.
+// Printer warnings. WarningNone means no warning.
 const (
 	WarningNone              Warning = '@'
 	WarningReceiveBufferFull Warning = 'H'
@@ -47,7 +45,7 @@ const (
 // Fault is a mechanism or thermal fault, from status byte 3.
 type Fault byte
 
-// Mechanism faults.
+// Mechanism faults. FaultNone means no fault.
 const (
 	FaultNone               Fault = '@'
 	FaultHeadOverheat       Fault = 'A'
@@ -60,7 +58,7 @@ const (
 // MediaFault is a paper, ribbon or cover fault, from status byte 4.
 type MediaFault byte
 
-// Media faults.
+// Media faults. MediaFaultNone means no fault.
 const (
 	MediaFaultNone        MediaFault = '@'
 	MediaFaultPaperEmpty  MediaFault = 'A'
@@ -70,15 +68,15 @@ const (
 	MediaFaultHeadOpen    MediaFault = '`'
 )
 
-// Status is a decoded <ESC>!S reply.
+// Status is the printer's decoded reply to a status query. See Printer.Status.
 type Status struct {
 	State      State
 	Warning    Warning
 	Fault      Fault
 	MediaFault MediaFault
 
-	// Raw is the undecoded status quartet, preserved so an unrecognised code
-	// can still be reported.
+	// Raw holds the four status bytes as received, so unrecognised codes can
+	// still be reported.
 	Raw [4]byte
 }
 
@@ -96,14 +94,16 @@ func (s Status) OK() bool {
 	return s.State != StateError && s.Fault == FaultNone && s.MediaFault == MediaFaultNone
 }
 
+// String returns all four fields as readable text, for example
+// "state=normal warning=none fault=none media=paper empty".
 func (s Status) String() string {
 	return fmt.Sprintf("state=%s warning=%s fault=%s media=%s",
 		s.State, s.Warning, s.Fault, s.MediaFault)
 }
 
-// Status code names. These decode data that came off the wire, so an
-// unrecognised value must not panic the way an unexpected internal enum would:
-// firmware revisions are free to report codes this table predates.
+// Readable names for status codes. Codes missing from these tables are shown
+// as hex rather than treated as errors, since other firmware versions may
+// report codes not listed here.
 var (
 	stateNames = map[State]string{
 		StateNormal:          "normal",
@@ -142,7 +142,7 @@ var (
 	}
 )
 
-// describe renders a status code, falling back to its hex value.
+// describe returns the name of code, or its hex value if it has none.
 func describe[T ~byte](names map[T]string, code T) string {
 	if name, ok := names[code]; ok {
 		return name
@@ -151,15 +151,18 @@ func describe[T ~byte](names map[T]string, code T) string {
 	return fmt.Sprintf("unknown (%#02x)", byte(code))
 }
 
+// String returns the state's readable name. The String methods of Warning,
+// Fault and MediaFault below do the same; unknown codes are shown as
+// "unknown" with their hex value.
 func (s State) String() string      { return describe(stateNames, s) }
 func (w Warning) String() string    { return describe(warningNames, w) }
 func (f Fault) String() string      { return describe(faultNames, f) }
 func (m MediaFault) String() string { return describe(mediaFaultNames, m) }
 
-// parseStatusFrame looks for a complete <STX>xxxx<ETX> frame anywhere in buf.
-// Scanning rather than requiring the frame at offset zero is deliberate: the
-// status channel has no resynchronisation marker, so a stale byte left over
-// from an earlier query would otherwise shift everything.
+// parseStatusFrame decodes the first <STX>xxxx<ETX> frame found anywhere in
+// buf and reports whether one was found. It scans rather than expecting the
+// frame at offset zero, because stale bytes from an earlier reply may precede
+// it.
 func parseStatusFrame(buf []byte) (Status, bool) {
 	for i := 0; i+statusFrameLen-2 < len(buf); i++ {
 		if buf[i] != stx || buf[i+5] != etx {

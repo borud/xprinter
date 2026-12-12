@@ -42,8 +42,8 @@ func TestCalibrationJob(t *testing.T) {
 	}
 }
 
-// TestCalibrationJobCarriesNoPageSetup matters because the manual is explicit
-// that AUTODETECT must not be combined with GAP or BLINE.
+// TestCalibrationJobCarriesNoPageSetup checks that no page setup is emitted,
+// because AUTODETECT must not be combined with GAP or BLINE.
 func TestCalibrationJobCarriesNoPageSetup(t *testing.T) {
 	got := string(tspl.NewCalibrationJob(tspl.CalibrateAuto, tspl.CalibrationHint{}).Bytes())
 

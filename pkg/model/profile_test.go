@@ -44,9 +44,8 @@ func TestLabelDots(t *testing.T) {
 	}
 }
 
-// TestHeadWidth pins the vendor figure and the two ways of deriving it. The
-// XP-420B's head covers 108 mm (4.25 in); at 8 dots/mm that is 864 dots, and
-// 4.25 in at 203.2 dpi is 863.6, which rounds to the same.
+// TestHeadWidth checks that the XP-420B's 864-dot head matches its 108 mm
+// specification at 8 dots/mm.
 func TestHeadWidth(t *testing.T) {
 	if got := model.XP420B.HeadWidthDots; got != 864 {
 		t.Errorf("HeadWidthDots = %d, want 864", got)
@@ -56,9 +55,8 @@ func TestHeadWidth(t *testing.T) {
 	}
 }
 
-// TestPrintableWidthIsCappedByTheHead covers the trap that the widest media
-// the printer feeds (116 mm) is wider than the head can mark (108 mm), and the
-// firmware clips silently.
+// TestPrintableWidthIsCappedByTheHead checks that media wider than the 108 mm
+// head, up to the 116 mm maximum, is limited to the head width.
 func TestPrintableWidthIsCappedByTheHead(t *testing.T) {
 	tests := []struct {
 		name    string

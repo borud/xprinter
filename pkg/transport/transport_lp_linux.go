@@ -40,16 +40,13 @@ func init() {
 	registerDiscoverer("dev", discoverDev)
 }
 
-// devTransport talks to a printer through a usblp character device. This is
-// the Raspberry Pi deployment path: pure Go, no cgo, no libusb.
+// devTransport talks to a printer through a usblp character device, which
+// needs neither cgo nor libusb and so suits targets such as the Raspberry Pi.
 //
 // The XP-420B's interface is bidirectional (class 7/1/2, bulk OUT plus bulk
-// IN), so the device node is opened read-write and
-// status queries work. When the process may only write to the node, printing
-// still works and Read reports ErrReadNotSupported.
-//
-// Verified on a Raspberry Pi 4 with an XP-420B: status queries and printing both
-// work, once writes block.
+// IN), so the node is opened read-write and status queries work. When the
+// process may only write to the node, printing still works and Read reports
+// ErrReadNotSupported.
 type devTransport struct {
 	f        *os.File
 	path     string
@@ -58,14 +55,16 @@ type devTransport struct {
 
 	// pollable records whether the Go runtime registered the descriptor with
 	// its network poller, which is what makes os.File.SetReadDeadline work.
-	//
-	// On a Raspberry Pi running Raspbian 11 with an XP-420B it is true.
-	// A pollable descriptor is non-blocking, which is
-	// what Write has to undo; when it is false, reads fall back to
-	// readSoftDeadline and writes block as they are.
+	// A pollable descriptor is non-blocking, which Write has to undo. When it
+	// is false, reads fall back to readSoftDeadline and writes already block.
+	// On Raspberry Pi OS with an XP-420B it is true.
 	pollable bool
 
 	deadline time.Time
+
+	// rbuf receives kernel reads, leftover holds bytes read but not yet
+	// returned, and pending is a read started by readSoftDeadline that has
+	// not yet been collected.
 	rbuf     []byte
 	leftover []byte
 	pending  <-chan readResult
@@ -131,16 +130,13 @@ func openDevice(path string, log *slog.Logger) (*os.File, bool, error) {
 // Write sends p and returns once the kernel has delivered all of it.
 //
 // A plain write is not enough on a pollable descriptor. It is non-blocking,
-// and usblp's non-blocking write submits a chunk of at most 8 KiB and returns
-// straight away, presuming the transfer will complete. Close then cancels
-// whatever is still in flight — usblp's release kills its outstanding URBs —
-// so the last chunk of every job was thrown away. The printer received half a
-// bitmap, waited for the rest, and printed it glued to the front of the next
-// job.
+// and usblp then submits a chunk of at most 8 KiB and returns at once. Close
+// cancels whatever is still in flight, so the end of the job is lost and the
+// printer prints the partial bitmap at the start of the next job.
 //
-// So the descriptor is made blocking for the duration of the write, which
-// makes usblp wait for each chunk before taking the next, and non-blocking
-// again afterwards so reads keep their deadlines.
+// Write therefore makes the descriptor blocking for the duration of the
+// write, so usblp waits for each chunk, and non-blocking again afterwards so
+// reads keep their deadlines.
 func (t *devTransport) Write(p []byte) (int, error) {
 	if !t.pollable {
 		return t.f.Write(p)

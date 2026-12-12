@@ -1,4 +1,6 @@
-// Package xprinter implements the xprinter command line interface.
+// Package xprinter is the command line interface of the xprinter command,
+// built with kong. Options is the root: it holds the global flags and one
+// field per subcommand, and each subcommand's Run method receives it.
 package xprinter
 
 import (
@@ -10,7 +12,7 @@ import (
 	printer "github.com/borud/xprinter/pkg/xprinter"
 )
 
-// Options is the top level command line interface.
+// Options is the root of the command line, to be parsed with kong.Parse.
 type Options struct {
 	Target    string `kong:"help='which printer: an id, serial, model name or transport target. defaults to the only one found',short='t'"`
 	LogLevel  string `kong:"help='log level',default='warn',enum='debug,info,warn,error'"`
@@ -24,8 +26,8 @@ type Options struct {
 	Version   versionCmd   `kong:"cmd,help='show build version'"`
 }
 
-// Logger returns the logger configured by the global flags. Library code takes
-// a logger explicitly, so this is the one place the CLI decides what that is.
+// Logger returns a logger writing to stderr with the level and format chosen
+// by --log-level and --log-format.
 func (o *Options) Logger() *slog.Logger {
 	level := slog.LevelWarn
 	switch o.LogLevel {
@@ -48,12 +50,10 @@ func (o *Options) Logger() *slog.Logger {
 	return slog.New(slog.NewTextHandler(os.Stderr, opts))
 }
 
-// openPrinter connects to the printer named by --target.
-//
-// The flag accepts an id, serial number, model name or transport target, and
-// is resolved through Find so that a partial serial is enough. A bare
-// transport target that matches no discovered device is passed through
-// unchanged, which is what makes tcp:// and file:// targets work.
+// openPrinter connects to the printer named by --target, matching it against
+// discovered devices so that a partial serial is enough. A target containing
+// a colon that matches no device is opened directly, which is how tcp:// and
+// file:// targets work.
 func (o *Options) openPrinter(ctx context.Context) (*printer.Printer, error) {
 	device, err := printer.Find(ctx, o.Target)
 	if err == nil {

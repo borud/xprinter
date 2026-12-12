@@ -6,9 +6,8 @@ import (
 	"github.com/borud/xprinter/pkg/transport"
 )
 
-// TestIdentifyPrefersSerial covers the property applications depend on: the
-// same physical printer keeps its ID across re-enumeration and across
-// transports, because the ID is the serial number and nothing else.
+// TestIdentifyPrefersSerial checks that a printer with a serial number gets
+// the same ID across re-enumeration and across transports.
 func TestIdentifyPrefersSerial(t *testing.T) {
 	viaUSB := deviceFrom(transport.DeviceInfo{
 		Target:    "usb:2d37:83d7/S420BUH123456789",
@@ -31,7 +30,7 @@ func TestIdentifyPrefersSerial(t *testing.T) {
 		t.Error("a printer with a serial number should have a stable id")
 	}
 
-	// A different port must not change the identity.
+	// Enumerating the same printer again must give the same ID.
 	replugged := deviceFrom(transport.DeviceInfo{
 		Target:    "usb:2d37:83d7/S420BUH123456789",
 		Transport: "usb",

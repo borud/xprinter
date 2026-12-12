@@ -10,11 +10,12 @@ import (
 	"golang.org/x/image/font/sfnt"
 )
 
-// DefaultDPI is the XP-420B's resolution. The head lays down 8 dots/mm, which
-// is 203.2 dots per inch; the advertised 203 dpi is that figure rounded.
+// DefaultDPI is the resolution of an 8 dots/mm print head, such as the
+// XP-420B's. Printers advertise it rounded to 203 dpi.
 const DefaultDPI = 203.2
 
-// ParseFont parses TrueType or OpenType font data.
+// ParseFont parses TrueType or OpenType font data for use in a TextStyle. It
+// returns an error if the data is not a valid font.
 func ParseFont(data []byte) (*sfnt.Font, error) {
 	f, err := sfnt.Parse(data)
 	if err != nil {
@@ -24,8 +25,8 @@ func ParseFont(data []byte) (*sfnt.Font, error) {
 	return f, nil
 }
 
-// mustParse panics on failure. Only used for fonts compiled into the binary,
-// where a parse failure is a build problem rather than a runtime condition.
+// mustParse is only used for embedded fonts, where a parse failure is a build
+// problem rather than a runtime condition, so it panics.
 func mustParse(data []byte) *sfnt.Font {
 	f, err := sfnt.Parse(data)
 	if err != nil {
@@ -35,19 +36,19 @@ func mustParse(data []byte) *sfnt.Font {
 	return f
 }
 
-// The Go fonts, embedded so the CLI needs no font files installed. They are
-// BSD licensed and ship with golang.org/x/image.
+// The Go fonts from golang.org/x/image are embedded so that no font files need
+// to be installed. Each is parsed on first use.
 var (
 	regularOnce = sync.OnceValue(func() *sfnt.Font { return mustParse(goregular.TTF) })
 	boldOnce    = sync.OnceValue(func() *sfnt.Font { return mustParse(gobold.TTF) })
 	monoOnce    = sync.OnceValue(func() *sfnt.Font { return mustParse(gomono.TTF) })
 )
 
-// DefaultFont returns Go Regular.
+// DefaultFont returns the embedded Go Regular font.
 func DefaultFont() *sfnt.Font { return regularOnce() }
 
-// BoldFont returns Go Bold.
+// BoldFont returns the embedded Go Bold font.
 func BoldFont() *sfnt.Font { return boldOnce() }
 
-// MonoFont returns Go Mono.
+// MonoFont returns the embedded Go Mono font.
 func MonoFont() *sfnt.Font { return monoOnce() }

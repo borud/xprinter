@@ -1,10 +1,12 @@
-// Package appinfo holds build information injected at link time by the
-// Makefile. The zero values are what you get from a plain "go build".
+// Package appinfo holds the build information that the xprinter command
+// reports. The Makefile sets it at link time; a plain "go build" leaves every
+// value as "unknown".
 package appinfo
 
 import "fmt"
 
-// Build information, populated via -ldflags -X. See LINKER_OPTS in the Makefile.
+// Build information, set with -ldflags -X (see LINKER_OPTS in the Makefile):
+// the git commit, the build time, the release version, and who built it.
 var (
 	CommitHash    = "unknown"
 	BuildTime     = "unknown"
@@ -12,7 +14,7 @@ var (
 	BuiltBy       = "unknown"
 )
 
-// String returns a one-line summary of the build.
+// String returns the build information on one line, version first.
 func String() string {
 	return fmt.Sprintf("%s commit=%s built=%s by=%s", TaggedVersion, CommitHash, BuildTime, BuiltBy)
 }

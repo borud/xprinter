@@ -11,9 +11,8 @@ import (
 	"github.com/borud/xprinter/pkg/xprinter"
 )
 
-// Example prints a text label sized automatically to fit. Examples have no
-// Output comment, so they are compiled but not run, which keeps the README
-// honest without needing a printer attached.
+// Example prints a text label sized automatically to fit. The examples need a
+// printer, so they have no Output comment and are compiled but not run.
 func Example() {
 	ctx := context.Background()
 
@@ -94,9 +93,8 @@ func Example_discover() {
 	defer p.Close()
 }
 
-// Example_raster is the path for an application that lays out labels itself
-// and hands over finished artwork. It mirrors the raster section of AGENTS.md;
-// if this stops compiling, that document is wrong.
+// Example_raster prints finished artwork from an application that lays out
+// labels itself. It mirrors the raster section of AGENTS.md.
 func Example_raster() {
 	ctx := context.Background()
 
@@ -113,9 +111,8 @@ func Example_raster() {
 
 	stock := model.Media{WidthMM: 50, HeightMM: 40, GapMM: 2, Type: model.MediaGap}
 
-	// Ask the library how big the artwork should be, rather than converting
-	// from millimetres. This already accounts for the head being narrower than
-	// wide stock.
+	// Take the artwork size from the label rather than converting from
+	// millimetres. It accounts for the head being narrower than wide media.
 	size := p.NewLabel(stock).Bounds().Size()
 
 	artwork := image.NewGray(image.Rect(0, 0, size.X, size.Y))
@@ -126,7 +123,8 @@ func Example_raster() {
 	}
 }
 
-// Example_status shows the checks worth doing before a print.
+// Example_status checks the printer for faults, then calibrates it and prints
+// the measured settings.
 func Example_status() {
 	ctx := context.Background()
 

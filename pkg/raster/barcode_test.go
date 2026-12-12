@@ -9,10 +9,9 @@ import (
 	"github.com/borud/xprinter/pkg/raster"
 )
 
-// TestBarcodeIntegerModuleScaling is the central correctness property of
-// barcode.go: the rendered width is exactly the module count times the
-// requested module width, and every module is a crisp block of that many
-// identical dot columns. Anything else means a fractional scale crept in.
+// TestBarcodeIntegerModuleScaling checks that the width is exactly the module
+// count times ModuleWidth and that each module is a block of identical dot
+// columns, so no fractional scaling took place.
 func TestBarcodeIntegerModuleScaling(t *testing.T) {
 	const content = "ABC-12345"
 
@@ -191,10 +190,9 @@ func TestQRModuleScaling(t *testing.T) {
 	}
 }
 
-// TestQRFinderPatterns verifies the rendered QR structurally: the three finder
-// patterns must appear as crisp 7x7 module blocks in the top-left, top-right
-// and bottom-left corners of the symbol. No pure-Go QR decoder is available in
-// this module, so this stands in for a decode round trip.
+// TestQRFinderPatterns checks that the three 7x7-module finder patterns appear
+// as solid blocks in the top-left, top-right and bottom-left corners. It stands
+// in for decoding the symbol, since no pure-Go QR decoder is available.
 func TestQRFinderPatterns(t *testing.T) {
 	const (
 		content    = "XPRINTER FINDER PATTERN CHECK"
@@ -241,8 +239,8 @@ func TestQRFinderPatterns(t *testing.T) {
 				want := finder[dy][dx]
 				mx, my := origin[0]+dx, origin[1]+dy
 
-				// The whole module must be uniform, not just its centre — that
-				// is what makes it a crisp block rather than a resampled one.
+				// Every dot in the module must match, not just its centre,
+				// or the module was resampled.
 				for y := range moduleSize {
 					for x := range moduleSize {
 						px := (quietZone+mx)*moduleSize + x
@@ -327,9 +325,8 @@ func TestQRInvalidInput(t *testing.T) {
 	}
 }
 
-// assertMixed catches an inverted-polarity regression: an all-black or
-// all-white bitmap means the 0-is-black convention got flipped somewhere. An
-// all-black label also wastes physical media.
+// assertMixed fails if b is entirely black or entirely white, which suggests
+// the bit polarity was inverted somewhere.
 func assertMixed(t *testing.T, b *raster.Bitmap) {
 	t.Helper()
 
@@ -352,8 +349,8 @@ func assertMixed(t *testing.T, b *raster.Bitmap) {
 	}
 }
 
-// isDark reports whether the encoder considers this pixel a bar or a dark
-// module, using the same luminance threshold the rasterizer does.
+// isDark reports whether c is a bar or dark module, using the same luminance
+// threshold as the package.
 func isDark(t *testing.T, c color.Color) bool {
 	t.Helper()
 

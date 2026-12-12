@@ -1,4 +1,6 @@
-// Command xprinter drives Xprinter thermal label printers over TSPL.
+// Command xprinter drives Xprinter thermal label printers over TSPL. It lists
+// attached printers, prints text labels, calibrates media and reports status.
+// Run "xprinter --help" for the commands.
 package main
 
 import (
@@ -9,7 +11,6 @@ import (
 	"github.com/borud/xprinter/pkg/cli/xprinter"
 )
 
-// opt are the parsed command line options.
 var opt xprinter.Options
 
 func main() {

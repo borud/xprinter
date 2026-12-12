@@ -4,7 +4,8 @@
 //
 //	go test -tags hardware ./pkg/xprinter/
 //
-// TestHardwareStatus and TestHardwareReady consume no media.
+// Tests that print are skipped unless XPRINTER_CONSUME_MEDIA=1 is set.
+
 package xprinter_test
 
 import (
@@ -55,8 +56,8 @@ func TestHardwareStatus(t *testing.T) {
 	}
 }
 
-// TestHardwareStatusIsRepeatable is the real check on the drain logic: three
-// queries in a row must all decode, with no reply shifted onto the next query.
+// TestHardwareStatusIsRepeatable checks that consecutive status queries all
+// decode, with no reply shifted onto the next query.
 func TestHardwareStatusIsRepeatable(t *testing.T) {
 	p := openHardware(t)
 
@@ -81,12 +82,10 @@ func TestHardwareReady(t *testing.T) {
 	t.Logf("ready: %v", ready)
 }
 
-// TestHardwarePrintLabel consumes a physical label, so it is opt in:
+// TestHardwarePrintLabel prints a label with text and a raster frame, to check
+// that the firmware accepts a complete job.
 //
-//	XPRINTER_CONSUME_MEDIA=1 go test -tags hardware -run TestHardwarePrint ./pkg/xprinter/
-//
-// It exercises the whole chain — model, raster, tspl, transport, printer — and
-// is the only test that proves a job is actually accepted by the firmware.
+//	XPRINTER_CONSUME_MEDIA=1 go test -tags hardware -run TestHardwarePrintLabel ./pkg/xprinter/
 func TestHardwarePrintLabel(t *testing.T) {
 	if os.Getenv("XPRINTER_CONSUME_MEDIA") != "1" {
 		t.Skip("set XPRINTER_CONSUME_MEDIA=1 to run; this test prints a real label")
@@ -137,9 +136,9 @@ func TestHardwarePrintLabel(t *testing.T) {
 	}
 }
 
-// TestHardwarePrintCodes prints a QR code and a Code 128 barcode so they can be
-// scanned with a phone. This is the only way to verify the barcode rasterizer
-// end to end: there is no pure-Go QR decoder available to check it in software.
+// TestHardwarePrintCodes prints a QR code and a Code 128 barcode to be checked
+// with a phone scanner, since there is no pure-Go QR decoder to check them in
+// software.
 //
 //	XPRINTER_CONSUME_MEDIA=1 go test -tags hardware -run TestHardwarePrintCodes ./pkg/xprinter/
 func TestHardwarePrintCodes(t *testing.T) {
@@ -197,15 +196,13 @@ func TestHardwarePrintCodes(t *testing.T) {
 	}
 }
 
-// TestHardwareTextOverflow asks: does a TEXT that runs
-// past the right edge of the label wrap or get clipped?
+// TestHardwareTextOverflow prints TEXT commands that run past the right edge
+// of the label, to show whether the firmware wraps or clips them.
 //
 //	XPRINTER_CONSUME_MEDIA=1 go test -tags hardware -run TestHardwareTextOverflow ./pkg/xprinter/
 //
-// Each case uses a distinct run of characters, so wherever a fragment appears
-// on the label it can be traced back to the case it came from. The cases are
-// spaced far enough apart vertically that a wrap onto a following line lands in
-// clear space rather than on top of the next case.
+// Each case uses distinct characters so any fragment can be traced to its
+// case, and the cases are spaced so that wrapped text lands in clear space.
 func TestHardwareTextOverflow(t *testing.T) {
 	if os.Getenv("XPRINTER_CONSUME_MEDIA") != "1" {
 		t.Skip("set XPRINTER_CONSUME_MEDIA=1 to run; this test prints a real label")
@@ -252,17 +249,16 @@ func TestHardwareTextOverflow(t *testing.T) {
 	}
 }
 
-// TestHardwareTextOverflowModel separates the two models left open by F6:
-// is an out-of-range x reduced modulo the label width, or is the image buffer
-// addressed linearly so that overflow lands on a following row?
+// TestHardwareTextOverflowModel tells apart two explanations for TEXT overflow:
+// either an out-of-range x is reduced modulo the label width, or the image
+// buffer is addressed linearly so that overflow lands on a following row.
 //
 //	XPRINTER_CONSUME_MEDIA=1 go test -tags hardware -run TestHardwareTextOverflowModel ./pkg/xprinter/
 //
-// The two differ by one row per whole label width of overflow, which is a
-// single dot and unmeasurable. So amplify it: place the same text at
-// x = k*width + r for several k. Under the modulo model every case lands on the
-// same spot and overprints into a smudge. Under the linear model they form a
-// staircase, each k rows below the last.
+// The two differ by one dot row per label width of overflow, too little to
+// see, so the same text is placed at x = k*width + r for several k. Under the
+// modulo model every case overprints at one spot; under the linear model they
+// form a staircase, each k rows lower.
 //
 // Coordinates stay below 32767 in case the firmware parses them as a signed
 // 16-bit value.
@@ -318,9 +314,8 @@ func TestHardwareTextOverflowModel(t *testing.T) {
 //
 //	XPRINTER_CONSUME_MEDIA=1 go test -tags hardware -run TestHardwareDirection ./pkg/xprinter/
 //
-// Two labels with identical, deliberately asymmetric content: a bar along the
-// top-left edge, text naming the corner, and a filled square at the
-// bottom-right. Comparing them answers it without any measurement.
+// It prints two labels with the same asymmetric content: a bar at the top
+// left, text naming the corner, and a filled square at the bottom right.
 //
 //	identical           -> DIRECTION only affects feed order, content unmoved
 //	second is 180 apart -> DIRECTION rotates the image, so the origin moves

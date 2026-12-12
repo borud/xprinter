@@ -1,13 +1,14 @@
-// Package tspl builds TSPL/TSPL2 print jobs.
+// Package tspl builds TSPL/TSPL2 command jobs for Xprinter label printers.
 //
-// Commands are CRLF-terminated ASCII lines. BITMAP is the exception: its raw
-// payload is spliced in directly after the header, with no separator.
+// A Job is an in-memory buffer of commands; it does no I/O, and sending it to a
+// printer is left to the caller. Commands are CRLF-terminated lines, except
+// that BITMAP carries raw binary data straight after its header.
 package tspl
 
 import "strings"
 
 // escaper rewrites the characters TSPL cannot carry literally inside a quoted
-// string. The replacements are fixed, so building it once is worthwhile.
+// string.
 var escaper = strings.NewReplacer(
 	`"`, `\["]`,
 	"\r", `\[R]`,

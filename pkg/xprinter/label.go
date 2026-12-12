@@ -10,25 +10,23 @@ import (
 	"github.com/borud/xprinter/pkg/tspl"
 )
 
-// Label is a blank label you draw on and then print.
+// Label is a 1-bit image of one label, which you draw on and then print. It is
+// sized in dots to the printable area of the media, which is narrower than the
+// media when the print head is. Drawing is additive: text, barcodes and images
+// are added to what is already there and never erase it.
 //
-// It holds a 1-bit image the size of the loaded media, so callers work in dots
-// without converting from millimetres or worrying that the print head is
-// narrower than the stock. Drawing is additive: text, barcodes and images
-// composite onto whatever is already there, like ink on paper.
-//
-// The usual shape is
+// Typical use:
 //
 //	label := printer.NewLabel(stock)
 //	label.Text(label.Inset(2), "Hello", raster.TextStyle{})
 //	printer.Print(ctx, label, 1)
 type Label struct {
-	// Density is print darkness from 0 to 15. Zero leaves the printer's
-	// current setting alone.
+	// Density is print darkness from 0 to 15. NewLabel sets it to 8; zero
+	// leaves the printer's current setting unchanged.
 	Density int
 
-	// Speed is print speed in inches per second. Zero leaves the printer's
-	// current setting alone.
+	// Speed is print speed in inches per second. NewLabel sets it to 4; zero
+	// leaves the printer's current setting unchanged.
 	Speed int
 
 	media   model.Media
@@ -36,17 +34,18 @@ type Label struct {
 	bitmap  *raster.Bitmap
 }
 
-// NewLabel returns a blank label sized for the media, using the printer's own
+// NewLabel returns a blank label for media m, sized using the printer's
 // resolution and head width.
 func (p *Printer) NewLabel(m model.Media) *Label {
 	return NewLabel(p.profile, m)
 }
 
-// NewLabel returns a blank label without needing an open printer, for previews
-// and tests.
+// NewLabel returns a blank label for media m on a printer with the given
+// profile. Unlike Printer.NewLabel it needs no open printer, which suits
+// previews and tests.
 func NewLabel(profile model.Profile, m model.Media) *Label {
-	// Width is capped at the head: the XP-420B feeds stock wider than it can
-	// mark, and the firmware clips silently rather than complaining.
+	// Width is capped at the head: the XP-420B accepts media wider than it can
+	// print on, and the firmware silently clips anything beyond the head.
 	width := profile.PrintableWidthDots(m)
 	_, height := profile.LabelDots(m)
 
@@ -59,43 +58,45 @@ func NewLabel(profile model.Profile, m model.Media) *Label {
 	}
 }
 
-// Media returns the stock this label was sized for.
+// Media returns the media this label was sized for.
 func (l *Label) Media() model.Media {
 	return l.media
 }
 
-// Bounds returns the drawable area in dots. Its width is the printable width,
-// which on wide stock is narrower than the label itself.
+// Bounds returns the drawable area in dots, with its origin at the top left.
+// On media wider than the print head it is narrower than the label.
 func (l *Label) Bounds() image.Rectangle {
 	return l.bitmap.Bounds()
 }
 
-// Inset returns the bounds shrunk by a margin in millimetres, which is the
-// usual place to put content.
+// Inset returns Bounds shrunk on every side by marginMM millimetres.
 func (l *Label) Inset(marginMM float64) image.Rectangle {
 	m := l.profile.Dots(marginMM)
 
 	return l.Bounds().Inset(m)
 }
 
-// Bitmap exposes the underlying image for callers that want to compose
-// directly. Remember that a 0 bit is a black dot.
+// Bitmap returns the label's underlying image, for callers that draw on it
+// directly. In its packed data a 0 bit is a black dot, as TSPL BITMAP expects,
+// so prefer its Set and At methods.
 func (l *Label) Bitmap() *raster.Bitmap {
 	return l.bitmap
 }
 
-// Draw composites src onto the label with its top-left corner at at. Use it
-// for barcodes, QR codes and images. Anything outside the label is clipped.
+// Draw adds the black dots of src to the label, with the top-left corner of
+// src at at. Use it for barcodes, QR codes and converted images. Anything
+// outside the label is clipped.
 func (l *Label) Draw(at image.Point, src *raster.Bitmap) {
 	l.bitmap.Draw(at, src)
 }
 
-// Text fills area with text at the largest point size that fits, wrapping on
-// word boundaries, and returns the size used.
+// Text draws text into area at the largest point size that fits, wrapping at
+// word boundaries, and returns the point size used. It returns an error if the
+// text cannot be laid out, for example when it does not fit at the smallest
+// allowed size.
 //
-// The zero TextStyle is useful: it means the embedded Go font, left aligned, at
-// the printer's resolution. Setting Font, Align, VAlign or the point-size
-// bounds overrides that.
+// The zero TextStyle uses the embedded Go font, left aligned, at the printer's
+// resolution. Set Font, Align, VAlign or the point-size bounds to override.
 func (l *Label) Text(area image.Rectangle, text string, style raster.TextStyle) (float64, error) {
 	if style.Font == nil {
 		style.Font = raster.DefaultFont()
@@ -112,18 +113,17 @@ func (l *Label) Text(area image.Rectangle, text string, style raster.TextStyle) 
 	return pt, nil
 }
 
-// DrawImage thresholds img to 1 bit and composites it at at, using
-// raster.DefaultThreshold. For control over the threshold, convert with
-// raster.FromImage and use Draw.
-//
-// Anything falling outside the label is clipped silently, so check Bounds if
-// the image size is not already known to fit.
+// DrawImage converts img to 1 bit at raster.DefaultThreshold and draws it with
+// its top-left corner at at. Anything outside the label is clipped silently,
+// so check the size against Bounds first. To choose the threshold, convert
+// with raster.FromImage and use Draw.
 func (l *Label) DrawImage(at image.Point, img image.Image) {
 	l.Draw(at, raster.FromImage(img, raster.DefaultThreshold))
 }
 
-// Job builds the TSPL job that prints this label the given number of times.
-// Print is usually what you want; this is for inspecting or storing the job.
+// Job returns the TSPL job that prints this label copies times; fewer than one
+// copy is treated as one. Use Print to print directly; Job is for inspecting
+// or storing the job.
 func (l *Label) Job(copies int) *tspl.Job {
 	if copies < 1 {
 		copies = 1
@@ -141,21 +141,18 @@ func (l *Label) Job(copies int) *tspl.Job {
 	return job
 }
 
-// Print sends the label to the printer.
+// Print prints copies copies of l; fewer than one is treated as one.
 func (p *Printer) Print(ctx context.Context, l *Label, copies int) error {
 	return p.Send(ctx, l.Job(copies))
 }
 
-// PrintImage renders an image onto a label and prints it.
+// PrintImage prints copies of img on media m, for callers that lay out labels
+// themselves. The image is converted to 1 bit at raster.DefaultThreshold and
+// placed at the top-left corner.
 //
-// This is the path for callers that lay out labels themselves and hand over
-// finished artwork. The image is thresholded to 1 bit at
-// raster.DefaultThreshold and placed at the label's top-left corner.
-//
-// It fails rather than clipping if the image does not fit, because silently
-// losing part of a label someone designed is worse than a clear error. Render
-// at the size Label.Bounds reports, which already accounts for the print head
-// being narrower than wide stock.
+// It returns an error instead of clipping if img is larger than the printable
+// area. Render at the size Label.Bounds reports, which accounts for the print
+// head being narrower than wide media.
 func (p *Printer) PrintImage(ctx context.Context, m model.Media, img image.Image, copies int) error {
 	label := p.NewLabel(m)
 
@@ -170,8 +167,8 @@ func (p *Printer) PrintImage(ctx context.Context, m model.Media, img image.Image
 	return p.Print(ctx, label, copies)
 }
 
-// PrintText is the one-call path: render text to fill the label, and print it.
-// For anything more involved, build a Label.
+// PrintText prints one label on media m with text centred inside a 2 mm
+// margin, at the largest size that fits. For anything more, build a Label.
 func (p *Printer) PrintText(ctx context.Context, m model.Media, text string) error {
 	label := p.NewLabel(m)
 

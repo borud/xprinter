@@ -11,8 +11,8 @@ import (
 	"github.com/borud/xprinter/pkg/transport"
 )
 
-// TestHardwareBasicSupport narrows down which part of the BASIC path works:
-// does DOWNLOAD land a file at all, and does OUT return anything?
+// TestHardwareBasicSupport checks whether DOWNLOAD stores a TSPL BASIC program
+// on the printer and whether OUT USB sends anything back. It logs the replies.
 func TestHardwareBasicSupport(t *testing.T) {
 	devices, err := transport.Discover(t.Context())
 	if err != nil || len(devices) == 0 {
@@ -52,16 +52,11 @@ func TestHardwareBasicSupport(t *testing.T) {
 	}
 }
 
-// TestHardwareBasicExecutes separates "BASIC programs do not run" from "they
-// run but OUT is unimplemented". The program prints a label, which is
-// observable without needing anything sent back.
+// TestHardwareBasicExecutes checks whether BASIC programs run at all, as
+// opposed to running with OUT unimplemented. The program prints its result on
+// a label, so nothing needs to be sent back.
 //
 //	XPRINTER_CONSUME_MEDIA=1 go test -tags hardware -run TestHardwareBasicExecutes ./pkg/xprinter/
-//
-// This matters for the labeler project, whose research proposed
-// TEXTPIXEL() plus OUT USB as its primary route to printer font metrics. If
-// BASIC does not execute, that plan is dead; if it executes but cannot talk
-// back, the metrics have to come out on paper.
 func TestHardwareBasicExecutes(t *testing.T) {
 	if os.Getenv("XPRINTER_CONSUME_MEDIA") != "1" {
 		t.Skip("set XPRINTER_CONSUME_MEDIA=1 to run; this test prints a real label")
@@ -127,7 +122,7 @@ func TestHardwareBasicExecutes(t *testing.T) {
 // Step 1 prints a marker so "the previous label" is unambiguous. Step 2 sends a
 // DOWNLOAD block containing a PRINT but does NOT run the program afterwards; if
 // anything comes out, the block was executed inline rather than captured.
-// Step 3 then runs it, which is the only honest test of the interpreter.
+// Step 3 then runs it, which tests the interpreter.
 func TestHardwareBasicCapture(t *testing.T) {
 	if os.Getenv("XPRINTER_CONSUME_MEDIA") != "1" {
 		t.Skip("set XPRINTER_CONSUME_MEDIA=1 to run; this test prints real labels")
@@ -186,15 +181,15 @@ func TestHardwareBasicCapture(t *testing.T) {
 	t.Log("  2nd label repeats MARKER ONE         -> a bare PRINT fired against the stale buffer")
 }
 
-// TestHardwareBasicInlineVsCaptured distinguishes inline execution from real
-// capture by *which labels exist*, not by when they appeared.
+// TestHardwareBasicInlineVsCaptured distinguishes inline execution from
+// capture by which labels are printed rather than by when they appear.
 //
 //	XPRINTER_CONSUME_MEDIA=1 go test -tags hardware -run TestHardwareBasicInlineVsCaptured ./pkg/xprinter/
 //
 // Phase 1 downloads a program containing PRINT but never runs it, and phase 2
 // deletes it before phase 3 tries to run it. So a PHASE1 label can only exist
-// if the block was executed as it arrived. Phase 4 then downloads and does run
-// a program, which is the clean test of the interpreter.
+// if the block was executed as it arrived. Phase 4 downloads and runs a
+// program, which tests the interpreter.
 //
 //	PHASE1 + PHASE4 -> executed inline; DOWNLOAD does not capture
 //	PHASE4 only     -> captured, and the interpreter works

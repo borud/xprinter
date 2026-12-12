@@ -115,9 +115,8 @@ func TestFractionalMillimetres(t *testing.T) {
 	}
 }
 
-// TestBitmapFraming pins the exact framing of the BITMAP command: header, then
-// the raw payload with no separator, then CRLF. Getting this wrong desyncs the
-// printer's parser for the rest of the job.
+// TestBitmapFraming checks the BITMAP framing: header, raw payload with no
+// separator, then CRLF. Any other framing desyncs the printer's parser.
 func TestBitmapFraming(t *testing.T) {
 	b := raster.New(16, 2)
 	b.Set(0, 0, true)
@@ -133,8 +132,8 @@ func TestBitmapFraming(t *testing.T) {
 	}
 }
 
-// TestBitmapPayloadSurvivesCRLF checks that a payload containing 0x0d 0x0a is
-// written verbatim rather than being treated as a line ending.
+// TestBitmapPayloadSurvivesCRLF checks that CR LF bytes in the payload are
+// written verbatim.
 func TestBitmapPayloadSurvivesCRLF(t *testing.T) {
 	b := raster.New(16, 1)
 	b.Pix[0] = 0x0d

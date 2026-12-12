@@ -8,52 +8,44 @@ import (
 	"github.com/borud/xprinter/pkg/tspl"
 )
 
-// Calibration types and modes, aliased from pkg/tspl so callers need only
-// this package for the common cases.
+// Aliases for pkg/tspl types, so common calibration tasks need only this
+// package. CalibrationMode selects what the sensor looks for, CalibrationHint
+// helps with pre-printed media, and Setting names a stored printer setting.
 type (
 	CalibrationMode = tspl.CalibrationMode
 	CalibrationHint = tspl.CalibrationHint
 	Setting         = tspl.Setting
 )
 
-// Calibration modes.
+// Calibration modes: let the printer choose the sensor, or measure gap or
+// black-mark media.
 const (
 	CalibrateAuto      = tspl.CalibrateAuto
 	CalibrateGap       = tspl.CalibrateGap
 	CalibrateBlackMark = tspl.CalibrateBlackMark
 )
 
-// Setting groups for PrintSettings.
+// Setting groups to pass to PrintSettings.
 var (
 	// MeasuredSettings are the values a Calibrate run updates.
 	MeasuredSettings = tspl.MeasuredSettings
 
-	// DefaultSettings additionally covers the origin and quality settings.
+	// DefaultSettings adds the origin and print quality settings to
+	// MeasuredSettings.
 	DefaultSettings = tspl.DefaultSettings
 )
 
-// Calibrate makes the printer feed media past its sensor and measure the label
-// and gap lengths for itself, storing the result.
+// Calibrate makes the printer feed media past its sensor, measure the label
+// and gap (or black mark) lengths, and store the result. Run it when the media
+// changes or gaps are misdetected. It does the same as holding the FEED button
+// at power-on, and returns once the command is sent.
 //
-// This is the printer's own answer to "what size is the loaded stock?", and it
-// is worth running whenever the media changes or the gap sensor starts
-// mis-detecting. It is the programmatic equivalent of holding the FEED button
-// down at power-on.
+// Calibration feeds several labels. It measures length only: the sensors sit
+// along the feed path, so the media width cannot be detected. The measured
+// values cannot be read back over USB, because the TSPL OUT command does
+// nothing on this firmware; use PrintSettings to print them instead.
 //
-// Three caveats, all of them structural rather than incidental:
-//
-// It consumes media. The printer feeds several labels while measuring.
-//
-// It measures length only. The gap and black-mark sensors sit along the feed
-// path; there is no sensor across the head, so the width of the stock cannot be
-// detected and has to be told to the printer.
-//
-// The measured values cannot be read back over USB. GETSETTING$ holds them but
-// is a TSPL BASIC function, and the OUT command that would return values to the
-// host does nothing on this firmware. Use PrintSettings to put them on a label,
-// which is the only readback channel available.
-// The optional hint is for stock with pre-printed artwork; omit it and the
-// printer measures unaided, which is what you normally want.
+// The optional hint is for media with pre-printed artwork. Normally omit it.
 func (p *Printer) Calibrate(ctx context.Context, mode CalibrationMode, hint ...CalibrationHint) error {
 	var h CalibrationHint
 	if len(hint) > 0 {
@@ -68,14 +60,10 @@ func (p *Printer) Calibrate(ctx context.Context, mode CalibrationMode, hint ...C
 	return nil
 }
 
-// PrintSettings prints the printer's stored configuration onto a label of the
-// given media.
-//
-// Passing no settings prints DefaultSettings. To see what a Calibrate run
-// measured, pass MeasuredSettings.
-//
-// It prints rather than returning values because the printer has no way to send
-// them back; see Calibrate for why.
+// PrintSettings prints the printer's stored settings on a label of media m.
+// With no settings it prints DefaultSettings; pass MeasuredSettings to see what
+// Calibrate measured. Printing is the only way to read the values, since the
+// printer cannot send them back to the host.
 func (p *Printer) PrintSettings(ctx context.Context, m model.Media, settings ...Setting) error {
 	if len(settings) == 0 {
 		settings = DefaultSettings

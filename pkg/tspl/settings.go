@@ -5,19 +5,20 @@ import (
 	"strings"
 )
 
-// Setting names a value in the printer's stored configuration, addressed the
-// way TSPL's GETSETTING$ addresses it.
+// Setting names a value in the printer's stored configuration.
 type Setting struct {
 	// Label is the short name printed next to the value.
 	Label string
 
+	// App, Section and Key are the three-part address that TSPL's
+	// GETSETTING$ function takes.
 	App     string
 	Section string
 	Key     string
 }
 
-// Settings that are worth reading back. The measurement-related ones at the
-// top are what calibration updates.
+// Stored settings that are useful to read back. The first five hold the media
+// measurements that calibration updates.
 var (
 	SettingPaperSize  = Setting{Label: "PAPER", App: "CONFIG", Section: "TSPL", Key: "PAPER SIZE"}
 	SettingGapSize    = Setting{Label: "GAP", App: "CONFIG", Section: "TSPL", Key: "GAP SIZE"}
@@ -35,7 +36,7 @@ var (
 	SettingVersion    = Setting{Label: "VER", App: "SYSTEM", Section: "INFORMATION", Key: "VERSION"}
 )
 
-// MeasuredSettings are the values a calibration run updates.
+// MeasuredSettings lists the media measurements that calibration updates.
 var MeasuredSettings = []Setting{
 	SettingPaperSize,
 	SettingGapSize,
@@ -44,7 +45,8 @@ var MeasuredSettings = []Setting{
 	SettingSensorType,
 }
 
-// DefaultSettings is a broader set, including the origin-related values.
+// DefaultSettings lists every predefined setting: the media measurements plus
+// origin, direction, density and firmware information.
 var DefaultSettings = []Setting{
 	SettingPaperSize,
 	SettingGapSize,
@@ -62,12 +64,12 @@ var DefaultSettings = []Setting{
 	SettingVersion,
 }
 
-// settingsProgram is the DRAM filename used to read settings back. DOWNLOAD
-// without a memory prefix writes to DRAM, so nothing touches flash and the file
-// is gone at the next power cycle regardless.
+// settingsProgram names the BASIC program that prints the settings. DOWNLOAD
+// without a memory prefix writes to DRAM, so flash is never touched and a
+// leftover file disappears at the next power cycle.
 const settingsProgram = "XPCFG"
 
-// Line geometry for the settings label, in dots. Font 1 is an 8x12 cell.
+// Layout of the settings label, in dots.
 const (
 	settingsFont       = Font8x12
 	settingsLineHeight = 22
@@ -75,17 +77,14 @@ const (
 	settingsMarginY    = 8
 )
 
-// NewSettingsJob returns a job that prints the printer's stored configuration
-// onto a label.
+// NewSettingsJob returns a job that prints the given stored settings on a
+// label, one per line. It returns an error if settings is empty or if the
+// lines do not fit on the label described by setup.
 //
-// Printing is not a stylistic choice. GETSETTING$ is a TSPL BASIC function, so
-// it has to run inside a downloaded program, and the OUT command that would
-// return values over USB does nothing on XP-420B firmware. Paper is the only
-// readback channel this printer offers.
-//
-// The job downloads a short BASIC program to DRAM, runs it, and deletes it
-// again. Commands are processed in order, so the program has finished by the
-// time the delete is parsed.
+// The values are printed because the XP-420B offers no other way to read
+// them: GETSETTING$ only works inside a BASIC program, and OUT does not send
+// anything back over USB. The job downloads a short program to DRAM, runs it
+// and deletes it again.
 func NewSettingsJob(setup PageSetup, settings []Setting) (*Job, error) {
 	if len(settings) == 0 {
 		return nil, fmt.Errorf("no settings requested")
@@ -124,12 +123,11 @@ func NewSettingsJob(setup PageSetup, settings []Setting) (*Job, error) {
 	return &j, nil
 }
 
-// getSetting renders a GETSETTING$ call.
 func getSetting(s Setting) string {
 	return fmt.Sprintf("GETSETTING$(%s,%s,%s)", quote(s.App), quote(s.Section), quote(s.Key))
 }
 
-// String renders the setting's three-part address.
+// String returns the setting's address as "App/Section/Key".
 func (s Setting) String() string {
 	return strings.Join([]string{s.App, s.Section, s.Key}, "/")
 }

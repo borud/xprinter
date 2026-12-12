@@ -99,9 +99,8 @@ func TestImmediateCommandsEnabledOnce(t *testing.T) {
 	}
 }
 
-// TestStatusDrainsStaleInput is the regression test for the status channel
-// desync: a reply left over from an earlier exchange must be
-// discarded, not returned as the answer to this query.
+// TestStatusDrainsStaleInput checks that a reply left over from an earlier
+// exchange is discarded rather than returned as the answer to this query.
 func TestStatusDrainsStaleInput(t *testing.T) {
 	d := &fakeDevice{}
 	d.pending.WriteString("DRAM:128\rFLASH:2631\r")

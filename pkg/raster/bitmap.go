@@ -1,13 +1,9 @@
-// Package raster provides 1-bit images in printer dot space.
+// Package raster renders label content into 1-bit bitmaps measured in printer
+// dots: text auto-fitted to a box, one-dimensional barcodes and QR codes.
 //
-// The bit convention is inverted relative to the rest of Go's imaging world: a
-// 0 bit is a black dot and a 1 bit is no dot. That is what TSPL's BITMAP
-// command expects, verified on hardware. The
-// consequence that catches people out is that a zero-filled buffer prints
-// solid black, which is why New fills with 0xFF.
-//
-// Confining this convention to one package is deliberate. Nothing outside
-// raster should manipulate the packed bytes directly.
+// A 0 bit is a black dot and a 1 bit is white, as the TSPL BITMAP command
+// expects. A zero-filled buffer therefore prints solid black, which is why New
+// fills with 0xFF. Use Set and At rather than packing Pix by hand.
 package raster
 
 import (
@@ -16,19 +12,23 @@ import (
 	"image/color"
 )
 
-// Bitmap is a 1-bit image, packed MSB-first, one row per Stride bytes.
+// Bitmap is a 1-bit image packed MSB-first, Stride bytes per row.
 //
-// Pix is laid out exactly as a TSPL BITMAP payload, so it can be written to the
-// wire without further conversion, using Stride as the command's width
-// parameter and Height as its height.
+// Pix is laid out exactly as a TSPL BITMAP payload: send it as is, with Stride
+// as the command's width in bytes and Height as its height in dots.
 type Bitmap struct {
-	Width  int // in dots
-	Height int // in dots
-	Stride int // bytes per row
-	Pix    []byte
+	// Width is the width in dots.
+	Width int
+	// Height is the height in dots.
+	Height int
+	// Stride is the number of bytes per row, Width rounded up to whole bytes.
+	Stride int
+	// Pix holds the rows, where a 0 bit is a black dot.
+	Pix []byte
 }
 
-// New returns an all-white Bitmap of the given size in dots.
+// New returns an all-white Bitmap of the given size in dots. It panics if
+// either dimension is negative.
 func New(width, height int) *Bitmap {
 	if width < 0 || height < 0 {
 		panic(fmt.Sprintf("raster: negative dimensions %dx%d", width, height))
@@ -57,8 +57,8 @@ func (b *Bitmap) Bounds() image.Rectangle {
 	return image.Rect(0, 0, b.Width, b.Height)
 }
 
-// Set marks the dot at (x, y). Coordinates outside the bitmap are ignored, so
-// callers can draw without clipping first.
+// Set makes the dot at (x, y) black or white. Coordinates outside the bitmap
+// are ignored, so callers can draw without clipping first.
 func (b *Bitmap) Set(x, y int, black bool) {
 	if x < 0 || y < 0 || x >= b.Width || y >= b.Height {
 		return
@@ -83,11 +83,9 @@ func (b *Bitmap) At(x, y int) bool {
 	return b.Pix[y*b.Stride+x/8]&(0x80>>(x%8)) == 0
 }
 
-// Draw composites src into b with src's top-left corner at at.
-//
-// Only black dots are written, so src's white areas leave b unchanged. That
-// matches how text is rendered and makes overlapping objects behave like ink
-// on paper. Dots falling outside b are clipped.
+// Draw copies the black dots of src into b with src's top-left corner at at.
+// White areas of src leave b unchanged, so overlapping objects combine like
+// ink on paper. Dots falling outside b are clipped.
 func (b *Bitmap) Draw(at image.Point, src *Bitmap) {
 	for y := range src.Height {
 		for x := range src.Width {
@@ -98,13 +96,12 @@ func (b *Bitmap) Draw(at image.Point, src *Bitmap) {
 	}
 }
 
-// DefaultThreshold is the luminance below which a pixel becomes a black dot.
-// Mid-grey: appropriate for artwork that was already designed as black on
-// white, which is what a label renderer produces.
+// DefaultThreshold is a mid-grey luminance threshold for FromImage, suited to
+// artwork that is already black on white.
 const DefaultThreshold = 128
 
-// FromImage converts img to 1-bit by thresholding its luminance: pixels darker
-// than threshold become black dots.
+// FromImage converts img to a Bitmap of the same size by thresholding its
+// luminance: pixels darker than threshold become black dots.
 func FromImage(img image.Image, threshold uint8) *Bitmap {
 	r := img.Bounds()
 	b := New(r.Dx(), r.Dy())
@@ -119,8 +116,8 @@ func FromImage(img image.Image, threshold uint8) *Bitmap {
 	return b
 }
 
-// ToImage renders the bitmap as 8-bit greyscale, for previews and test
-// goldens. Black dots become 0x00, white 0xff.
+// ToImage returns the bitmap as 8-bit greyscale, for previews and tests.
+// Black dots become 0x00 and white dots 0xff.
 func (b *Bitmap) ToImage() *image.Gray {
 	img := image.NewGray(b.Bounds())
 

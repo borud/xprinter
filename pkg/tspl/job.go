@@ -10,9 +10,11 @@ import (
 	"github.com/borud/xprinter/pkg/raster"
 )
 
-// Mode selects how a BITMAP is combined with the image buffer.
+// Mode selects how a BITMAP is combined with what is already in the printer's
+// image buffer.
 type Mode int
 
+// Bitmap combination modes.
 const (
 	// ModeOverwrite replaces the destination dots.
 	ModeOverwrite Mode = 0
@@ -24,39 +26,40 @@ const (
 	ModeXor Mode = 2
 )
 
-// PageSetup describes the label geometry and printer settings emitted at the
-// head of a job.
+// PageSetup is the label geometry and print settings that NewJob writes at the
+// start of a job. Media gives the label size; Profile is the target printer.
 type PageSetup struct {
 	Media   model.Media
 	Profile model.Profile
 
-	// Direction is 0 or 1 and selects which end of the label leaves the
-	// printer first. Under DIRECTION 0 the origin is the label's top-left.
+	// Direction selects which end of the label leaves the printer first. Any
+	// non-zero value means 1. Under 0 the origin is the label's top-left.
 	Direction int
 
 	// Mirror flips the image horizontally.
 	Mirror bool
 
-	// Density is the print darkness, 0 to 15. Zero means leave the printer's
-	// current setting alone.
+	// Density is the print darkness, 1 to 15; larger values are clamped to 15.
+	// Zero keeps the printer's current setting.
 	Density int
 
-	// Speed is the print speed in inches per second. Zero means leave the
-	// printer's current setting alone.
+	// Speed is the print speed in inches per second. Zero keeps the printer's
+	// current setting.
 	Speed int
 
-	// Reference offsets the origin, in dots. It is always emitted, so a job's
-	// origin does not depend on whatever the previous job left behind.
+	// Reference offsets the origin, in dots. It is always written, so a job
+	// never inherits the origin of the previous one.
 	Reference image.Point
 }
 
-// Job accumulates TSPL commands.
+// Job is a TSPL command buffer. The zero value is an empty job, ready to use;
+// Bytes returns what to send to the printer.
 type Job struct {
 	buf bytes.Buffer
 }
 
-// NewJob returns a Job with the page setup and a cleared image buffer already
-// emitted, ready for drawing commands.
+// NewJob returns a Job that already sets up the page from s and clears the
+// image buffer, ready for drawing commands. It panics on an unknown media type.
 func NewJob(s PageSetup) *Job {
 	var j Job
 
@@ -86,7 +89,8 @@ func NewJob(s PageSetup) *Job {
 	return &j
 }
 
-// mediaCommand emits the label-boundary detection command for the media type.
+// mediaCommand writes the GAP or BLINE command that tells the printer how to
+// find the boundary between labels.
 func (j *Job) mediaCommand(m model.Media) {
 	switch m.Type {
 	case model.MediaGap:
@@ -100,27 +104,30 @@ func (j *Job) mediaCommand(m model.Media) {
 	}
 }
 
-// Command appends a CRLF-terminated command line. It is the escape hatch for
-// commands this package does not model; prefer the typed methods.
+// Command appends a command line formatted as by fmt.Sprintf, followed by
+// CRLF. Use it for commands that have no typed method. Arguments are not
+// quoted or escaped.
 func (j *Job) Command(format string, args ...any) {
 	fmt.Fprintf(&j.buf, format, args...)
 	j.buf.WriteString("\r\n")
 }
 
-// Bitmap draws b with its top-left corner at (x, y).
+// Bitmap draws b with its top-left corner at (x, y), in dots, combining it
+// with the image buffer according to mode.
 func (j *Job) Bitmap(x, y int, b *raster.Bitmap, mode Mode) {
 	fmt.Fprintf(&j.buf, "BITMAP %d,%d,%d,%d,%d,", x, y, b.Stride, b.Height, mode)
 	j.buf.Write(b.Pix)
 	j.buf.WriteString("\r\n")
 }
 
-// Print emits the label. sets is the number of distinct label sets, copies the
-// number of copies of each.
+// Print prints the image buffer. sets is the number of label sets and copies
+// the number of copies of each set.
 func (j *Job) Print(sets, copies int) {
 	j.Command("PRINT %d,%d", sets, copies)
 }
 
-// Bytes returns the job as it will go over the wire.
+// Bytes returns the job as it is sent to the printer. The slice aliases the
+// job's buffer and is only valid until the next command is added.
 func (j *Job) Bytes() []byte {
 	return j.buf.Bytes()
 }
@@ -130,8 +137,8 @@ func (j *Job) Len() int {
 	return j.buf.Len()
 }
 
-// mm formats a millimetre value the way TSPL expects: no trailing zeros, no
-// exponent.
+// mm formats millimetres without trailing zeros or an exponent, which TSPL
+// does not accept.
 func mm(v float64) string {
 	return strconv.FormatFloat(v, 'f', -1, 64)
 }

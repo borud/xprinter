@@ -8,8 +8,8 @@ type CalibrationMode int
 
 // Calibration modes.
 const (
-	// CalibrateAuto lets the printer pick the sensor itself. Do not combine it
-	// with GAP or BLINE in the same job; the manual is explicit about that.
+	// CalibrateAuto lets the printer pick the sensor itself. The TSPL manual
+	// forbids combining it with GAP or BLINE in the same job.
 	CalibrateAuto CalibrationMode = iota
 
 	// CalibrateGap measures die-cut stock using the gap sensor.
@@ -19,7 +19,7 @@ const (
 	CalibrateBlackMark
 )
 
-// String returns the mode's TSPL command name.
+// String returns the mode's TSPL command name. It panics on an unknown mode.
 func (m CalibrationMode) String() string {
 	switch m {
 	case CalibrateAuto:
@@ -33,28 +33,24 @@ func (m CalibrationMode) String() string {
 	}
 }
 
-// CalibrationHint gives the printer approximate measurements to work from.
+// CalibrationHint gives the printer the approximate label and gap lengths, in
+// dots, to start measuring from.
 //
-// Both zero means "work it out unaided", which is usually what you want. When
-// supplied, the values must be close to the truth: the manual warns that
-// hints conflicting with the actual media make calibration fail rather than
-// fall back. Hints exist for stock with pre-printed logos or text, where the
-// sensor might otherwise mistake artwork for a gap.
+// Leave both zero to let the printer measure unaided, which is usually right.
+// Hints help with pre-printed stock, where the sensor may mistake artwork for
+// a gap, but they must be close: hints that contradict the media make
+// calibration fail.
 type CalibrationHint struct {
 	PaperLengthDots int
 	GapLengthDots   int
 }
 
 // NewCalibrationJob returns a job that makes the printer feed media past its
-// sensor and measure the label and gap lengths for itself.
+// sensor and measure the label and gap lengths.
 //
-// The job deliberately carries no page setup. Calibration is a standalone
-// operation and AUTODETECT in particular must not be mixed with GAP or BLINE.
-//
-// It consumes media: the printer feeds several labels while measuring. The
-// measured values are stored in the printer, and on XP-420B firmware they
-// cannot be read back over USB — see NewSettingsJob for the only way to see
-// them.
+// The job carries no page setup, since AUTODETECT must not be mixed with GAP
+// or BLINE. The printer feeds several labels while measuring and stores the
+// result. The XP-420B cannot report it over USB; print it with NewSettingsJob.
 func NewCalibrationJob(mode CalibrationMode, hint CalibrationHint) *Job {
 	var j Job
 

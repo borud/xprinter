@@ -36,8 +36,8 @@ func style() raster.TextStyle {
 	return raster.TextStyle{Font: raster.DefaultFont(), MinPt: 4, MaxPt: 96}
 }
 
-// TestFitTextStaysInsideArea is the core contract: whatever size is chosen,
-// no ink may land outside the requested area.
+// TestFitTextStaysInsideArea checks that no ink lands outside the area,
+// whatever size is chosen.
 func TestFitTextStaysInsideArea(t *testing.T) {
 	tests := []struct {
 		name string
@@ -74,9 +74,8 @@ func TestFitTextStaysInsideArea(t *testing.T) {
 	}
 }
 
-// TestFitTextIsMaximal checks the other half of the contract: a meaningfully
-// larger size must not fit. Without this, a rasterizer that always returns
-// MinPt would pass every containment test.
+// TestFitTextIsMaximal checks that a size one point larger than the chosen
+// one does not fit, so FitText cannot pass by always returning MinPt.
 func TestFitTextIsMaximal(t *testing.T) {
 	text := "The quick brown fox"
 	area := image.Rect(0, 0, 400, 120)
@@ -158,8 +157,8 @@ func TestWrapProducesMultipleLines(t *testing.T) {
 	}
 }
 
-// TestLongWordIsBroken covers the case a naive word wrapper loops forever on:
-// a single token wider than the area.
+// TestLongWordIsBroken checks that a single word wider than the area is split
+// across lines rather than overflowing or looping forever.
 func TestLongWordIsBroken(t *testing.T) {
 	b := raster.New(400, 320)
 	area := image.Rect(0, 0, 100, 300)

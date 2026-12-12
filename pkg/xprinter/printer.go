@@ -1,16 +1,19 @@
-// Package xprinter drives Xprinter thermal label printers over TSPL.
+// Package xprinter prints labels on Xprinter thermal label printers using TSPL.
 //
-// It owns the two hazards of this printer's control channel, so callers do not
-// have to think about them:
+// Find or Discover locates attached printers, and Device.Open (or Open with a
+// target string) connects to one. Draw text, barcodes and images on a Label
+// from Printer.NewLabel and send it with Printer.Print; PrintText and
+// PrintImage cover the one-call cases. Status, Ready, Calibrate and
+// PrintSettings inspect and configure the printer.
 //
-// The status channel has no framing to resynchronise on and replies can arrive
-// later than a naive timeout, so a late answer would otherwise be read as the
-// reply to the following query. Every query therefore drains stale input
-// first.
+// Labels are rendered on the host as a 1-bit bitmap and sent as a single TSPL
+// BITMAP command. The print head can be narrower than the media, so always
+// size content from Label.Bounds rather than from the media width.
 //
-// The TSPL command ~!D is not a query but a switch into DUMP mode, where the
-// printer stops interpreting commands entirely and only a power cycle recovers
-// it. This package never emits it.
+// Status replies can arrive after a query has timed out, so every query first
+// drains stale input. The package never sends ~!D, which switches the printer
+// into DUMP mode until it is power cycled. A Printer is not safe for
+// concurrent use.
 package xprinter
 
 import (
@@ -31,16 +34,17 @@ const (
 	drainTimeout = 250 * time.Millisecond
 
 	// queryTimeout bounds waiting for a reply the printer has not started
-	// sending. Generous on purpose: reading a reply late is worse than waiting.
+	// sending. It is generous because giving up too early leaves a late reply
+	// behind for the next query.
 	queryTimeout = 3 * time.Second
 
-	// drainLimit caps how much stale input we will discard before giving up,
-	// so a chattering device cannot spin here forever.
+	// drainLimit caps how much stale input is discarded, so a device that
+	// keeps sending cannot hold a query forever.
 	drainLimit = 64 * 1024
 )
 
-// Control sequences. enableImmediate must precede any <ESC>! command; without
-// it the printer silently ignores them.
+// Control sequences. The printer silently ignores <ESC>! commands until
+// enableImmediate (~!E) has been sent.
 var (
 	enableImmediate = []byte("~!E\r\n")
 	queryStatus     = []byte{0x1b, '!', 'S'}
@@ -61,8 +65,10 @@ type Printer struct {
 	immediateReady bool
 }
 
-// Open connects to the printer named by target. See transport.Open for the
-// target syntax.
+// Open connects to the printer at target and assumes the XP-420B profile. See
+// transport.Open for the target syntax. A nil log uses slog.Default. Prefer
+// Device.Open when the printer was found by Discover or Find, since it uses
+// the profile matched for that device.
 func Open(ctx context.Context, target string, log *slog.Logger) (*Printer, error) {
 	if log == nil {
 		log = slog.Default()
@@ -76,8 +82,9 @@ func Open(ctx context.Context, target string, log *slog.Logger) (*Printer, error
 	return New(t, model.XP420B, log), nil
 }
 
-// New wraps an already-open transport. It exists for tests and for callers
-// that manage the connection themselves.
+// New returns a Printer that uses the already open transport t and the given
+// profile. It is meant for tests and for callers that manage the connection
+// themselves. A nil log uses slog.Default.
 func New(t transport.Transport, profile model.Profile, log *slog.Logger) *Printer {
 	if log == nil {
 		log = slog.Default()
@@ -91,18 +98,19 @@ func (p *Printer) Profile() model.Profile {
 	return p.profile
 }
 
-// Close releases the connection.
+// Close closes the connection to the printer.
 func (p *Printer) Close() error {
 	return p.transport.Close()
 }
 
-// Send transmits a built job.
+// Send writes j to the printer. It returns an error if the write fails or is
+// short.
 func (p *Printer) Send(_ context.Context, j *tspl.Job) error {
 	return p.write(j.Bytes())
 }
 
-// SendRaw transmits raw TSPL. Prefer Send; this is for commands tspl.Job does
-// not model.
+// SendRaw writes raw TSPL bytes to the printer. Prefer Send; SendRaw is for
+// commands that tspl.Job does not model.
 func (p *Printer) SendRaw(_ context.Context, b []byte) error {
 	return p.write(b)
 }
@@ -120,7 +128,9 @@ func (p *Printer) write(b []byte) error {
 	return nil
 }
 
-// Status queries the printer's state.
+// Status asks the printer for its state with <ESC>!S and returns the decoded
+// reply. It fails if no complete status frame arrives within a few seconds or
+// before ctx is done, which is always the case on a write-only transport.
 func (p *Printer) Status(ctx context.Context) (Status, error) {
 	if err := p.enableImmediateCommands(); err != nil {
 		return Status{}, err
@@ -135,8 +145,8 @@ func (p *Printer) Status(ctx context.Context) (Status, error) {
 	return p.readStatus(ctx)
 }
 
-// Ready reports whether the printer will accept a job now. It uses the
-// single-byte <ESC>!? query, which is cheaper than a full status frame.
+// Ready reports whether the printer is idle and free of faults. It uses the
+// <ESC>!? query, whose one-byte reply is cheaper than a full status frame.
 func (p *Printer) Ready(ctx context.Context) (bool, error) {
 	if err := p.enableImmediateCommands(); err != nil {
 		return false, err
@@ -197,11 +207,9 @@ func (p *Printer) readStatus(ctx context.Context) (Status, error) {
 	return Status{}, fmt.Errorf("timed out waiting for status frame, got %d bytes (% #02x)", len(acc), acc)
 }
 
-// drain discards input left over from an earlier exchange.
-//
-// This is not optional. A reply that arrived after its query timed out would
-// otherwise be returned as the answer to the next query, silently shifting
-// every subsequent reply by one.
+// drain discards input left over from an earlier exchange. Without it, a reply
+// that arrived after its query timed out would be read as the answer to the
+// next query, shifting every later reply by one.
 func (p *Printer) drain() {
 	buf := make([]byte, 512)
 
@@ -217,7 +225,8 @@ func (p *Printer) drain() {
 	}
 }
 
-// readWithin reads once, bounded by timeout and by ctx, whichever is sooner.
+// readWithin reads once, bounded by timeout or the ctx deadline, whichever is
+// sooner. The bound only applies to transports that support read deadlines.
 func (p *Printer) readWithin(ctx context.Context, buf []byte, timeout time.Duration) (int, error) {
 	if timeout <= 0 {
 		return 0, context.DeadlineExceeded

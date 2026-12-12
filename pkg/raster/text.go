@@ -14,10 +14,10 @@ import (
 	"golang.org/x/image/math/fixed"
 )
 
-// Align is the horizontal alignment of text within its area.
+// Align is the horizontal alignment of each line of text within its area.
 type Align int
 
-// Horizontal alignments.
+// Horizontal alignments. The zero value is AlignLeft.
 const (
 	AlignLeft Align = iota
 	AlignCenter
@@ -27,42 +27,41 @@ const (
 // VAlign is the vertical alignment of a text block within its area.
 type VAlign int
 
-// Vertical alignments.
+// Vertical alignments. The zero value is VAlignTop.
 const (
 	VAlignTop VAlign = iota
 	VAlignMiddle
 	VAlignBottom
 )
 
-// fitTolerance is how close FitText gets to the largest point size that fits.
-// A quarter point is well under one dot at 203 dpi, so refining further would
-// not change the rendered result.
+// fitTolerance is how close, in points, FitText gets to the largest size that
+// fits. A quarter point is well under one dot at 203 dpi.
 const fitTolerance = 0.25
 
 // TextStyle describes how a run of text is rendered.
 type TextStyle struct {
-	// Font is the parsed typeface. Required.
+	// Font is the typeface. It is required.
 	Font *sfnt.Font
 
-	// MinPt and MaxPt bound the search in FitText. Zero values mean 4 and 96.
+	// MinPt and MaxPt bound the point sizes FitText tries. Zero means 4 and 96
+	// respectively.
 	MinPt float64
 	MaxPt float64
 
 	// LineSpacing multiplies the font's natural line height. Zero means 1.
 	LineSpacing float64
 
-	// Align positions each line horizontally. Default is left.
+	// Align positions each line horizontally.
 	Align Align
 
-	// VAlign positions the block of lines vertically. Default is top.
+	// VAlign positions the block of lines vertically.
 	VAlign VAlign
 
-	// DPI is the output resolution. Zero means DefaultDPI.
+	// DPI is the output resolution in dots per inch. Zero means DefaultDPI.
 	DPI float64
 }
 
-// withDefaults fills in the zero values so the rest of the package can assume
-// a fully specified style.
+// withDefaults replaces zero values with their defaults.
 func (s TextStyle) withDefaults() TextStyle {
 	if s.MinPt == 0 {
 		s.MinPt = 4
@@ -80,7 +79,7 @@ func (s TextStyle) withDefaults() TextStyle {
 	return s
 }
 
-// layout is a paragraph of text broken into lines at one point size.
+// layout is text broken into lines at one point size, with metrics in dots.
 type layout struct {
 	lines      []string
 	face       font.Face
@@ -89,15 +88,10 @@ type layout struct {
 	height     int
 }
 
-// FitText renders text into area at the largest point size that fits, wrapping
-// on word boundaries, and returns the size used.
-//
-// The search assumes that total rendered height does not shrink as the point
-// size grows. That holds for word wrapping: a larger face makes lines wider,
-// which can only add line breaks, never remove them.
-//
-// Only black dots are written, so text composites onto whatever is already in
-// dst rather than clearing its area first.
+// FitText draws text into area, given in dots, at the largest point size
+// between st.MinPt and st.MaxPt that fits, wrapping on word boundaries. It
+// returns the point size used, or an error if the text does not fit even at
+// st.MinPt. Only black dots are written, so existing content in dst remains.
 func FitText(dst *Bitmap, area image.Rectangle, text string, st TextStyle) (float64, error) {
 	st = st.withDefaults()
 
@@ -108,8 +102,8 @@ func FitText(dst *Bitmap, area image.Rectangle, text string, st TextStyle) (floa
 		return st.MinPt, nil
 	}
 
-	// Try the ceiling first, so text with room to spare returns MaxPt exactly
-	// rather than a quarter point below it.
+	// Try MaxPt first so that text with room to spare gets exactly MaxPt
+	// rather than a size just below it.
 	best, err := layoutAt(text, area, st, st.MaxPt)
 	if err != nil {
 		return 0, err
@@ -123,6 +117,8 @@ func FitText(dst *Bitmap, area image.Rectangle, text string, st TextStyle) (floa
 
 	bestPt := 0.0
 
+	// Binary search relies on the height never shrinking as the size grows,
+	// which holds because wider lines can only add line breaks.
 	lo, hi := st.MinPt, st.MaxPt
 	for hi-lo > fitTolerance {
 		mid := (lo + hi) / 2
@@ -140,7 +136,7 @@ func FitText(dst *Bitmap, area image.Rectangle, text string, st TextStyle) (floa
 		lo = mid
 	}
 
-	// Nothing fit anywhere in the range, not even the smallest size.
+	// The search never tests MinPt itself, so try it before giving up.
 	if best == nil {
 		l, err := layoutAt(text, area, st, st.MinPt)
 		if err != nil {
@@ -159,11 +155,9 @@ func FitText(dst *Bitmap, area image.Rectangle, text string, st TextStyle) (floa
 	return bestPt, nil
 }
 
-// DrawText renders text at an explicit point size, wrapping to the area's
-// width. It fails if the result would not fit.
-//
-// Only black dots are written, so text composites onto whatever is already in
-// dst rather than clearing its area first.
+// DrawText draws text into area, given in dots, at point size pt, wrapping to
+// the area's width. It returns an error if the text does not fit. Only black
+// dots are written, so existing content in dst remains.
 func DrawText(dst *Bitmap, area image.Rectangle, text string, st TextStyle, pt float64) error {
 	st = st.withDefaults()
 
@@ -202,8 +196,8 @@ func validate(area image.Rectangle, st TextStyle) error {
 	return nil
 }
 
-// layoutAt wraps text at the given point size. It returns nil if the result is
-// too tall for the area; the caller owns the returned layout's face.
+// layoutAt wraps text at the given point size. It returns nil if the result
+// does not fit the area; otherwise the caller must close the layout's face.
 func layoutAt(text string, area image.Rectangle, st TextStyle, pt float64) (*layout, error) {
 	face, err := opentype.NewFace(st.Font, &opentype.FaceOptions{
 		Size:    pt,
@@ -283,7 +277,8 @@ func wrap(face font.Face, text string, maxWidth int) []string {
 	return lines
 }
 
-// breakWord splits an over-long word into full lines plus a remainder.
+// breakWord splits a word too wide for one line into full lines plus a
+// remainder. Each line holds at least one character, even if that overflows.
 func breakWord(face font.Face, word string, maxWidth int) (full []string, rest string) {
 	current := ""
 
@@ -314,9 +309,9 @@ func widest(face font.Face, lines []string) int {
 	return w
 }
 
-// draw renders the laid-out lines into dst. Glyphs are rasterized with
-// antialiasing into a greyscale scratch image and then thresholded, which at
-// 203 dpi gives noticeably better stem placement than drawing 1-bit directly.
+// draw renders the laid-out lines into dst. Glyphs are drawn antialiased into
+// a greyscale image and then thresholded, which places stems better at 203 dpi
+// than drawing 1-bit directly.
 func draw(dst *Bitmap, area image.Rectangle, l *layout, st TextStyle) {
 	scratch := image.NewGray(image.Rect(0, 0, area.Dx(), l.height))
 	for i := range scratch.Pix {
@@ -351,7 +346,7 @@ func draw(dst *Bitmap, area image.Rectangle, l *layout, st TextStyle) {
 	blit(dst, area.Min.Add(image.Pt(0, verticalOffset(area, l.height, st.VAlign))), scratch)
 }
 
-// verticalOffset positions the block of lines within the area.
+// verticalOffset returns how far down the area the block of lines starts.
 func verticalOffset(area image.Rectangle, height int, valign VAlign) int {
 	slack := max(area.Dy()-height, 0)
 

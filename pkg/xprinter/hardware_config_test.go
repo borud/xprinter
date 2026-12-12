@@ -1,13 +1,10 @@
 //go:build hardware
 
-// Probing what the printer knows about its own configuration.
-//
-//	go test -tags hardware -run TestHardwareGetSetting -v ./pkg/xprinter/
-//
-// Consumes no media. GETSETTING$ is a TSPL BASIC function, so it has to be
-// invoked from a downloaded program that echoes results back with OUT USB.
-// DOWNLOAD without a memory-location prefix writes to DRAM, so nothing here
-// touches flash and the program is gone at the next power cycle.
+// Tests in this file read the printer's stored configuration. GETSETTING$ is a
+// TSPL BASIC function, so it is called from a downloaded program. DOWNLOAD
+// without a memory prefix writes to DRAM, so nothing here touches flash and
+// the program is gone at the next power cycle.
+
 package xprinter_test
 
 import (
@@ -20,6 +17,10 @@ import (
 	"github.com/borud/xprinter/pkg/transport"
 )
 
+// TestHardwareGetSetting tries to read settings back over USB with OUT USB.
+// It consumes no media, and skips if the printer sends nothing back.
+//
+//	go test -tags hardware -run TestHardwareGetSetting -v ./pkg/xprinter/
 func TestHardwareGetSetting(t *testing.T) {
 	devices, err := transport.Discover(t.Context())
 	if err != nil || len(devices) == 0 {
@@ -32,7 +33,7 @@ func TestHardwareGetSetting(t *testing.T) {
 	}
 	defer tr.Close()
 
-	// Every setting we might plausibly want to read back.
+	// Settings worth reading back.
 	settings := []struct{ app, sec, key string }{
 		{"SYSTEM", "INFORMATION", "MODEL"},
 		{"SYSTEM", "INFORMATION", "VERSION"},
@@ -127,13 +128,10 @@ func readFor(t *testing.T, tr transport.Transport, window time.Duration) string 
 	return acc.String()
 }
 
-// TestHardwarePrintSettings reads the printer's stored configuration by having
-// a downloaded BASIC program PRINT it, since OUT USB returns nothing on this
-// firmware but the interpreter itself works.
+// TestHardwarePrintSettings has a downloaded BASIC program print the stored
+// settings on a label, since OUT USB returns nothing on this firmware.
 //
 //	XPRINTER_CONSUME_MEDIA=1 go test -tags hardware -run TestHardwarePrintSettings ./pkg/xprinter/
-//
-// This is the only readback channel available: paper.
 func TestHardwarePrintSettings(t *testing.T) {
 	if os.Getenv("XPRINTER_CONSUME_MEDIA") != "1" {
 		t.Skip("set XPRINTER_CONSUME_MEDIA=1 to run; this test prints a real label")
