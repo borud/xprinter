@@ -19,7 +19,7 @@ import (
 // never refuses a deadline on it for the same reasons usblp does. These tests
 // therefore cover target parsing, the permission fallback and discovery — the
 // parts that are the same either way — and deliberately assert nothing about
-// blocking reads. See plan/findings.md O3.
+// blocking reads.
 
 func discardLogger() *slog.Logger {
 	return slog.New(slog.DiscardHandler)
@@ -212,7 +212,7 @@ func TestDiscoverDevOnAnyMachine(t *testing.T) {
 }
 
 func TestParse1284(t *testing.T) {
-	// The measured id string from the XP-420B — plan/findings.md F1.
+	// The measured id string from the XP-420B.
 	const id = "MFG:Xprinter;CMD:CEZD;MDL:XP-420B;CLS:PRINTER;"
 
 	fields := parse1284(id)

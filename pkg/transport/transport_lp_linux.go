@@ -27,7 +27,7 @@ const readBufSize = 4096
 // defaultReadTimeout bounds a Read with no deadline set, matching the usb
 // backend. The status channel has no framing to resync on, so waiting a little
 // too long is cheaper than picking up a reply late and attributing it to the
-// next query. See plan/findings.md F8.
+// next query.
 const defaultReadTimeout = 3 * time.Second
 
 // sysClassDirs are where usblp publishes its sysfs attributes. Modern kernels
@@ -44,12 +44,12 @@ func init() {
 // the Raspberry Pi deployment path: pure Go, no cgo, no libusb.
 //
 // The XP-420B's interface is bidirectional (class 7/1/2, bulk OUT plus bulk
-// IN — see plan/findings.md F1), so the device node is opened read-write and
+// IN), so the device node is opened read-write and
 // status queries work. When the process may only write to the node, printing
 // still works and Read reports ErrReadNotSupported.
 //
 // Verified on a Raspberry Pi 4 with an XP-420B: status queries and printing both
-// work, once writes block (plan/findings.md F17).
+// work, once writes block.
 type devTransport struct {
 	f        *os.File
 	path     string
@@ -59,8 +59,8 @@ type devTransport struct {
 	// pollable records whether the Go runtime registered the descriptor with
 	// its network poller, which is what makes os.File.SetReadDeadline work.
 	//
-	// On a Raspberry Pi running Raspbian 11 with an XP-420B it is true (see
-	// plan/findings.md F17). A pollable descriptor is non-blocking, which is
+	// On a Raspberry Pi running Raspbian 11 with an XP-420B it is true.
+	// A pollable descriptor is non-blocking, which is
 	// what Write has to undo; when it is false, reads fall back to
 	// readSoftDeadline and writes block as they are.
 	pollable bool
@@ -136,7 +136,7 @@ func openDevice(path string, log *slog.Logger) (*os.File, bool, error) {
 // whatever is still in flight — usblp's release kills its outstanding URBs —
 // so the last chunk of every job was thrown away. The printer received half a
 // bitmap, waited for the rest, and printed it glued to the front of the next
-// job. See plan/findings.md F17.
+// job.
 //
 // So the descriptor is made blocking for the duration of the write, which
 // makes usblp wait for each chunk before taking the next, and non-blocking

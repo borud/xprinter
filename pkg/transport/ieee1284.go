@@ -60,7 +60,7 @@ func (d DeviceID) Class() string { return d.Get("CLASS", "CLS") }
 // Commands returns the comma-separated COMMAND SET or CMD field, split.
 //
 // Do not read too much into it: the XP-420B advertises "CEZD" and omits TSPL
-// entirely, yet speaks TSPL2 perfectly well. See plan/findings.md F2.
+// entirely, yet speaks TSPL2 perfectly well.
 func (d DeviceID) Commands() []string {
 	raw := d.Get("COMMAND SET", "CMD")
 	if raw == "" {

@@ -215,8 +215,7 @@ puts the values on a label. Paper is the only readback channel.
 
 ## Traps
 
-These are measured properties of the hardware, not speculation. Full evidence is
-in `plan/findings.md`.
+These are measured properties of the hardware, not speculation.
 
 1. **A 0 bit is a black dot.** `raster.Bitmap` is inverted relative to the rest
    of Go's imaging world, so a zero-filled buffer prints solid black. `New`

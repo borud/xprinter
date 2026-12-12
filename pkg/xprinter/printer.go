@@ -6,11 +6,11 @@
 // The status channel has no framing to resynchronise on and replies can arrive
 // later than a naive timeout, so a late answer would otherwise be read as the
 // reply to the following query. Every query therefore drains stale input
-// first. See plan/findings.md F8.
+// first.
 //
 // The TSPL command ~!D is not a query but a switch into DUMP mode, where the
 // printer stops interpreting commands entirely and only a power cycle recovers
-// it. This package never emits it. See plan/findings.md F9.
+// it. This package never emits it.
 package xprinter
 
 import (
@@ -40,7 +40,7 @@ const (
 )
 
 // Control sequences. enableImmediate must precede any <ESC>! command; without
-// it the printer silently ignores them (plan/findings.md F10).
+// it the printer silently ignores them.
 var (
 	enableImmediate = []byte("~!E\r\n")
 	queryStatus     = []byte{0x1b, '!', 'S'}

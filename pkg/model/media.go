@@ -1,5 +1,5 @@
 // Package model holds the shared value types used across the xprinter library.
-// These types are part of the public contract: the label designer in ../tspl
+// These types are part of the public contract: the label designer labeler
 // consumes them directly, so keep the surface small and additions deliberate.
 package model
 

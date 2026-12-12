@@ -2,7 +2,7 @@
 //
 // The bit convention is inverted relative to the rest of Go's imaging world: a
 // 0 bit is a black dot and a 1 bit is no dot. That is what TSPL's BITMAP
-// command expects, verified on hardware — see plan/findings.md F3. The
+// command expects, verified on hardware. The
 // consequence that catches people out is that a zero-filled buffer prints
 // solid black, which is why New fills with 0xFF.
 //

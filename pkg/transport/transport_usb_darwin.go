@@ -19,7 +19,7 @@ import (
 // defaultReadTimeout bounds a Read with no deadline set. Printer status
 // queries answer in milliseconds, but the channel has no framing to resync on,
 // so waiting a little too long is cheaper than reading a reply late and
-// attributing it to the next query. See plan/findings.md F8.
+// attributing it to the next query.
 const defaultReadTimeout = 3 * time.Second
 
 func init() {
@@ -31,8 +31,7 @@ func init() {
 //
 // Note what is deliberately absent: SetAutoDetach. On macOS libusb fails the
 // auto-detach call itself with LIBUSB_ERROR_ACCESS and that aborts the whole
-// interface claim, even though nothing is bound to the interface. See
-// plan/findings.md F7.
+// interface claim, even though nothing is bound to the interface.
 type usbTransport struct {
 	usb      *gousb.Context
 	dev      *gousb.Device

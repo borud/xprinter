@@ -10,11 +10,8 @@ codepage handling.
 
 ## Status
 
-Working and verified against physical hardware on macOS: device discovery,
-status decoding, and printing auto-fitted text labels.
-
-The Linux `/dev/usb/lp*` backend is written and cross-compiles cleanly for
-`linux/arm64`, but has **not** been exercised on a real Raspberry Pi yet.
+Working and verified against physical hardware on macOS and on a Raspberry Pi
+4: device discovery, status decoding, and printing auto-fitted text labels.
 
 ## Install
 
@@ -224,14 +221,11 @@ XPRINTER_CONSUME_MEDIA=1 \
 list printers, how to send raster, what identity to persist, and which hardware
 traps to expect. It is kept in step with the exported API.
 
-## Background
-
-`plan/findings.md` records what was measured on the physical printer and the
-decisions that follow from it — bitmap polarity, the coordinate system, the
-macOS libusb claim quirk, the status channel's desync behaviour, and what
-remains unverified. Read it before changing anything that touches the wire
-format.
-
 ## Related
 
-The label designer in `../tspl` builds on this library for its print path.
+[labeler](https://github.com/borud/labeler), a label designer, builds on this
+library for its print path.
+
+## License
+
+Apache License 2.0; see [LICENSE](LICENSE).

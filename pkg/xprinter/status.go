@@ -159,8 +159,7 @@ func (m MediaFault) String() string { return describe(mediaFaultNames, m) }
 // parseStatusFrame looks for a complete <STX>xxxx<ETX> frame anywhere in buf.
 // Scanning rather than requiring the frame at offset zero is deliberate: the
 // status channel has no resynchronisation marker, so a stale byte left over
-// from an earlier query would otherwise shift everything. See
-// plan/findings.md F8.
+// from an earlier query would otherwise shift everything.
 func parseStatusFrame(buf []byte) (Status, bool) {
 	for i := 0; i+statusFrameLen-2 < len(buf); i++ {
 		if buf[i] != stx || buf[i+5] != etx {

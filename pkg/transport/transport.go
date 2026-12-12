@@ -60,8 +60,8 @@ type opener func(ctx context.Context, u *url.URL, log *slog.Logger) (Transport, 
 type discoverer func(ctx context.Context) ([]DeviceInfo, error)
 
 // DeadlineTransport is implemented by transports whose reads can be bounded.
-// Callers that poll printer status should use it; see plan/findings.md F8 for
-// why unbounded reads on this channel are a trap.
+// Callers that poll printer status should use it: unbounded
+// reads on this channel are a trap.
 type DeadlineTransport interface {
 	Transport
 	SetReadDeadline(t time.Time) error

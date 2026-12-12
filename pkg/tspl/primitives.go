@@ -5,7 +5,7 @@ package tspl
 // Fonts 1 to 8 are fixed-pitch bitmap fonts and scale only by integer
 // multipliers. FontScalable is a true scalable face whose size is given in
 // points rather than multipliers; it is a TSPL2 feature and is present on the
-// XP-420B (plan/findings.md F2).
+// XP-420B.
 type Font string
 
 // Printer-resident fonts, named by their cell size where they have one.
@@ -77,8 +77,7 @@ const (
 // a 400-dot label x=400 prints at the left edge one row down, and x=28820 is
 // accepted and lands 72 rows down. Text that then runs off the right edge is
 // clipped mid-glyph and the remainder discarded, because the glyph blitter does
-// clip per row even though the origin does not. Measured; see
-// plan/findings.md F6.
+// clip per row even though the origin does not. Measured.
 func (j *Job) Text(x, y int, f Font, rot Rotation, xMul, yMul int, align Align, s string) {
 	if align == AlignDefault {
 		j.Command("TEXT %d,%d,%s,%d,%d,%d,%s", x, y, quote(string(f)), rot, xMul, yMul, quote(s))

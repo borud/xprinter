@@ -52,7 +52,7 @@ build: $(BINARIES)
 
 # Deliberately does not set CGO_ENABLED=0, unlike build-linux. The darwin USB
 # transport needs cgo, and forcing it off here would silently produce a macOS
-# binary with no USB backend. See plan/findings.md D8.
+# binary with no USB backend.
 $(BINARIES):
 	@echo "*** building $@"
 	@cd cmd/$@ && go build -ldflags "$(LINKER_OPTS)" -trimpath -o ../../bin/$@

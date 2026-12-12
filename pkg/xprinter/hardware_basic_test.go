@@ -58,7 +58,7 @@ func TestHardwareBasicSupport(t *testing.T) {
 //
 //	XPRINTER_CONSUME_MEDIA=1 go test -tags hardware -run TestHardwareBasicExecutes ./pkg/xprinter/
 //
-// This matters for the sibling ../tspl project, whose research proposes
+// This matters for the labeler project, whose research proposed
 // TEXTPIXEL() plus OUT USB as its primary route to printer font metrics. If
 // BASIC does not execute, that plan is dead; if it executes but cannot talk
 // back, the metrics have to come out on paper.

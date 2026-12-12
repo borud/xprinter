@@ -197,7 +197,7 @@ func TestHardwarePrintCodes(t *testing.T) {
 	}
 }
 
-// TestHardwareTextOverflow answers plan/findings.md O2: does a TEXT that runs
+// TestHardwareTextOverflow asks: does a TEXT that runs
 // past the right edge of the label wrap or get clipped?
 //
 //	XPRINTER_CONSUME_MEDIA=1 go test -tags hardware -run TestHardwareTextOverflow ./pkg/xprinter/

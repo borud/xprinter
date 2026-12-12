@@ -103,7 +103,7 @@ func TestPaddingBitsStayWhite(t *testing.T) {
 
 // TestFromImageMatchesProbe reproduces the polarity test printed on the real
 // printer: a 128x48 block, left half black. The hardware confirmed the 0x00
-// half prints black. See plan/findings.md F3.
+// half prints black.
 func TestFromImageMatchesProbe(t *testing.T) {
 	const w, h = 128, 48
 

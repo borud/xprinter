@@ -3,7 +3,7 @@ package xprinter
 import "testing"
 
 // TestParseStatusFrameFromDevice decodes the exact bytes the physical XP-420B
-// returned to <ESC>!S while idle. See plan/findings.md F10.
+// returned to <ESC>!S while idle.
 func TestParseStatusFrameFromDevice(t *testing.T) {
 	frame := []byte{0x02, 0x40, 0x40, 0x40, 0x40, 0x03, 0x0d, 0x0a}
 
