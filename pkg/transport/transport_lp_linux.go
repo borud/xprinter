@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -47,9 +48,8 @@ func init() {
 // status queries work. When the process may only write to the node, printing
 // still works and Read reports ErrReadNotSupported.
 //
-// UNVERIFIED against hardware: no Raspberry Pi has been in the loop yet, so
-// none of the behaviour described here has been observed on a real usblp
-// device. See plan/findings.md O3.
+// Verified on a Raspberry Pi 4 with an XP-420B: status queries and printing both
+// work, once writes block (plan/findings.md F17).
 type devTransport struct {
 	f        *os.File
 	path     string
@@ -59,11 +59,10 @@ type devTransport struct {
 	// pollable records whether the Go runtime registered the descriptor with
 	// its network poller, which is what makes os.File.SetReadDeadline work.
 	//
-	// It is expected to be false. os.OpenFile does not offer a descriptor
-	// opened this way to the poller on Linux, so SetReadDeadline answers
-	// os.ErrNoDeadline and read deadlines have to be enforced in user space
-	// instead — see readSoftDeadline. The flag exists so that a kernel or
-	// runtime that does support it is used rather than second-guessed.
+	// On a Raspberry Pi running Raspbian 11 with an XP-420B it is true (see
+	// plan/findings.md F17). A pollable descriptor is non-blocking, which is
+	// what Write has to undo; when it is false, reads fall back to
+	// readSoftDeadline and writes block as they are.
 	pollable bool
 
 	deadline time.Time
@@ -129,8 +128,75 @@ func openDevice(path string, log *slog.Logger) (*os.File, bool, error) {
 	return f, false, nil
 }
 
+// Write sends p and returns once the kernel has delivered all of it.
+//
+// A plain write is not enough on a pollable descriptor. It is non-blocking,
+// and usblp's non-blocking write submits a chunk of at most 8 KiB and returns
+// straight away, presuming the transfer will complete. Close then cancels
+// whatever is still in flight — usblp's release kills its outstanding URBs —
+// so the last chunk of every job was thrown away. The printer received half a
+// bitmap, waited for the rest, and printed it glued to the front of the next
+// job. See plan/findings.md F17.
+//
+// So the descriptor is made blocking for the duration of the write, which
+// makes usblp wait for each chunk before taking the next, and non-blocking
+// again afterwards so reads keep their deadlines.
 func (t *devTransport) Write(p []byte) (int, error) {
-	return t.f.Write(p)
+	if !t.pollable {
+		return t.f.Write(p)
+	}
+
+	raw, err := t.f.SyscallConn()
+	if err != nil {
+		return 0, fmt.Errorf("write %q: %w", t.path, err)
+	}
+
+	var n int
+	var werr error
+	cerr := raw.Control(func(fd uintptr) {
+		n, werr = writeBlocking(int(fd), p)
+	})
+	if cerr != nil {
+		return n, fmt.Errorf("write %q: %w", t.path, cerr)
+	}
+	if werr != nil {
+		return n, fmt.Errorf("write %q: %w", t.path, werr)
+	}
+
+	return n, nil
+}
+
+// writeBlocking writes all of p to fd with the descriptor in blocking mode,
+// then puts it back.
+func writeBlocking(fd int, p []byte) (int, error) {
+	if err := syscall.SetNonblock(fd, false); err != nil {
+		return 0, fmt.Errorf("make blocking: %w", err)
+	}
+
+	n, err := writeAll(fd, p)
+
+	if restoreErr := syscall.SetNonblock(fd, true); restoreErr != nil && err == nil {
+		err = fmt.Errorf("restore non-blocking: %w", restoreErr)
+	}
+
+	return n, err
+}
+
+// writeAll writes p in as many calls as the kernel wants.
+func writeAll(fd int, p []byte) (int, error) {
+	n := 0
+	for n < len(p) {
+		m, err := syscall.Write(fd, p[n:])
+		if errors.Is(err, syscall.EINTR) {
+			continue
+		}
+		if err != nil {
+			return n, err
+		}
+		n += m
+	}
+
+	return n, nil
 }
 
 func (t *devTransport) Read(p []byte) (int, error) {

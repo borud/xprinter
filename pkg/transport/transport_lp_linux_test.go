@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -259,4 +260,89 @@ func TestDescribeDeviceLeavesFieldsEmptyWithoutSysfs(t *testing.T) {
 	if info.Vendor != "" || info.Product != "" || info.Serial != "" {
 		t.Errorf("describeDevice invented %+v", info)
 	}
+}
+
+// A FIFO is the nearest thing to usblp a test can open: the runtime registers
+// it with the poller, so it arrives non-blocking exactly as the printer's node
+// does, and Write has to take the blocking path.
+func TestWriteOnAPollableDeviceDeliversEverythingAndStaysNonBlocking(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "lp0")
+	if err := syscall.Mkfifo(path, 0o600); err != nil {
+		t.Skipf("mkfifo: %v", err)
+	}
+
+	tr, err := openDev(context.Background(), &url.URL{Scheme: "dev", Path: path}, discardLogger())
+	if err != nil {
+		t.Fatalf("openDev: %v", err)
+	}
+	t.Cleanup(func() { _ = tr.Close() })
+
+	dev := tr.(*devTransport)
+	if !dev.pollable {
+		t.Skip("this runtime did not register the FIFO with the poller")
+	}
+
+	job := make([]byte, 20000)
+	for i := range job {
+		job[i] = byte(i)
+	}
+
+	// Drain the other end while writing, as the printer would.
+	reader, err := os.OpenFile(path, os.O_RDONLY, 0)
+	if err != nil {
+		t.Fatalf("open reader: %v", err)
+	}
+	defer reader.Close()
+
+	received := make(chan []byte, 1)
+	go func() {
+		buf := make([]byte, len(job))
+		n := 0
+		for n < len(buf) {
+			m, err := reader.Read(buf[n:])
+			if err != nil {
+				break
+			}
+			n += m
+		}
+		received <- buf[:n]
+	}()
+
+	n, err := tr.Write(job)
+	if err != nil {
+		t.Fatalf("Write: %v", err)
+	}
+	if n != len(job) {
+		t.Fatalf("Write reported %d bytes, want %d", n, len(job))
+	}
+
+	select {
+	case got := <-received:
+		if !slices.Equal(got, job) {
+			t.Fatalf("reader got %d bytes, not the job", len(got))
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the job never arrived")
+	}
+
+	// Reads rely on the descriptor being non-blocking again.
+	raw, err := dev.f.SyscallConn()
+	if err != nil {
+		t.Fatalf("SyscallConn: %v", err)
+	}
+	var flags int
+	_ = raw.Control(func(fd uintptr) {
+		flags, _, _ = fcntl(int(fd), syscall.F_GETFL, 0)
+	})
+	if flags&syscall.O_NONBLOCK == 0 {
+		t.Error("the descriptor was left blocking after Write")
+	}
+}
+
+func fcntl(fd, cmd, arg int) (int, syscall.Errno, error) {
+	r, _, errno := syscall.Syscall(syscall.SYS_FCNTL, uintptr(fd), uintptr(cmd), uintptr(arg))
+	if errno != 0 {
+		return 0, errno, errno
+	}
+	return int(r), 0, nil
 }
